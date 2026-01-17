@@ -2,20 +2,10 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import {
-  RefreshCw,
-  Check,
-  Calendar,
-  ExternalLink,
-  ChevronDown,
-  ChevronUp,
-  Flame,
-  Pause,
-  Wind,
-  Hash,
-} from "lucide-react"
+import { RefreshCw, Check, Calendar, ExternalLink, ChevronDown, ChevronUp, Hash } from "lucide-react"
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY } from "@/lib/mock-strava-data"
+import { LapCard, GroupSummaryCard } from "@/components/lap-card"
 
 const ACTIVITIES_CACHE_KEY = "bislett_strava_activities"
 const ACTIVITIES_CACHE_TIMESTAMP_KEY = "bislett_strava_activities_timestamp"
@@ -42,6 +32,8 @@ type LapGroup = {
   totalRounds: number
   avgPacePerKm: number
   avgSpeedKmh: number
+  avgHeartRate?: number
+  maxHeartRate?: number
 }
 
 function groupConsecutiveWorkLaps(laps: AnalyzedLap[]): (AnalyzedLap | LapGroup)[] {
@@ -54,15 +46,20 @@ function groupConsecutiveWorkLaps(laps: AnalyzedLap[]): (AnalyzedLap | LapGroup)
     if (isWorkLap) {
       currentGroup.push(lap)
     } else {
-      // Flush current group if it has laps
       if (currentGroup.length > 0) {
         if (currentGroup.length > 1) {
-          // Create a group summary
           const totalTime = currentGroup.reduce((sum, l) => sum + l.original.moving_time, 0)
           const totalDistance = currentGroup.reduce((sum, l) => sum + l.bislett_distance, 0)
           const totalRounds = currentGroup.reduce((sum, l) => sum + l.estimatedRounds, 0)
           const avgPacePerKm = totalTime / (totalDistance / 1000)
           const avgSpeedKmh = totalDistance / 1000 / (totalTime / 3600)
+          const lapsWithHR = currentGroup.filter((l) => l.avgHeartRate)
+          const avgHeartRate =
+            lapsWithHR.length > 0
+              ? Math.round(lapsWithHR.reduce((sum, l) => sum + (l.avgHeartRate || 0), 0) / lapsWithHR.length)
+              : undefined
+          const maxHeartRate =
+            lapsWithHR.length > 0 ? Math.max(...lapsWithHR.map((l) => l.maxHeartRate || 0)) : undefined
 
           result.push({
             laps: currentGroup,
@@ -71,19 +68,18 @@ function groupConsecutiveWorkLaps(laps: AnalyzedLap[]): (AnalyzedLap | LapGroup)
             totalRounds,
             avgPacePerKm,
             avgSpeedKmh,
+            avgHeartRate,
+            maxHeartRate,
           })
         } else {
-          // Single lap, just add it
           result.push(currentGroup[0])
         }
         currentGroup = []
       }
-      // Add the non-work lap
       result.push(lap)
     }
   }
 
-  // Flush remaining group
   if (currentGroup.length > 0) {
     if (currentGroup.length > 1) {
       const totalTime = currentGroup.reduce((sum, l) => sum + l.original.moving_time, 0)
@@ -91,6 +87,12 @@ function groupConsecutiveWorkLaps(laps: AnalyzedLap[]): (AnalyzedLap | LapGroup)
       const totalRounds = currentGroup.reduce((sum, l) => sum + l.estimatedRounds, 0)
       const avgPacePerKm = totalTime / (totalDistance / 1000)
       const avgSpeedKmh = totalDistance / 1000 / (totalTime / 3600)
+      const lapsWithHR = currentGroup.filter((l) => l.avgHeartRate)
+      const avgHeartRate =
+        lapsWithHR.length > 0
+          ? Math.round(lapsWithHR.reduce((sum, l) => sum + (l.avgHeartRate || 0), 0) / lapsWithHR.length)
+          : undefined
+      const maxHeartRate = lapsWithHR.length > 0 ? Math.max(...lapsWithHR.map((l) => l.maxHeartRate || 0)) : undefined
 
       result.push({
         laps: currentGroup,
@@ -99,6 +101,8 @@ function groupConsecutiveWorkLaps(laps: AnalyzedLap[]): (AnalyzedLap | LapGroup)
         totalRounds,
         avgPacePerKm,
         avgSpeedKmh,
+        avgHeartRate,
+        maxHeartRate,
       })
     } else {
       result.push(currentGroup[0])
@@ -124,6 +128,8 @@ type Props = {
       pacePerKm: number
       speedKmh: number
       isEstimated: boolean
+      avgHeartRate?: number
+      maxHeartRate?: number
     }>
   }) => void
   onLoadMockData?: () => void
@@ -187,7 +193,6 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
   const fetchActivities = useCallback(
     async (token: string, forceRefresh = false) => {
-      // Check cache first unless force refresh
       if (!forceRefresh) {
         const cachedActivities = loadFromCache()
         if (cachedActivities) {
@@ -274,17 +279,6 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     }
   }
 
-  const toggleExpanded = async (activityId: number) => {
-    if (expandedActivity === activityId) {
-      setExpandedActivity(null)
-    } else {
-      setExpandedActivity(activityId)
-      if (!activityLaps[activityId]) {
-        await fetchLaps(activityId)
-      }
-    }
-  }
-
   const selectActivity = async (activityId: number) => {
     setExpandedActivity(activityId)
     if (!activityLaps[activityId]) {
@@ -326,7 +320,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
       if (token && !isExpired) {
         setIsConnected(true)
-        fetchActivities(token) // Will use cache if available
+        fetchActivities(token)
       } else if (refreshToken) {
         await refreshAccessToken(refreshToken)
       } else {
@@ -431,8 +425,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     const laps = activityLaps[activity.id]
     if (!laps) return
 
-    const warmupLap = laps.find((l) => l.isWarmup)
-    const workLaps = laps.filter((l) => !l.isWarmup)
+    const warmupLap = laps.find((l) => !isLapGroup(l) && l.isWarmup) as AnalyzedLap | undefined
+    const workLaps = laps.filter((l) => isLapGroup(l) || !l.isWarmup)
 
     onImportLaps({
       activityName: activity.name,
@@ -444,7 +438,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
         : undefined,
       laps: workLaps.flatMap((lap) => {
         if (isLapGroup(lap)) {
-          return lap.laps.flatMap((l) => ({
+          return lap.laps.map((l) => ({
             name: l.original.name,
             time: l.original.moving_time,
             distance: l.bislett_distance,
@@ -452,6 +446,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
             pacePerKm: l.pacePerKm,
             speedKmh: l.speedKmh,
             isEstimated: l.confidence !== "high",
+            avgHeartRate: l.avgHeartRate,
+            maxHeartRate: l.maxHeartRate,
           }))
         } else {
           return [
@@ -463,6 +459,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
               pacePerKm: lap.pacePerKm,
               speedKmh: lap.speedKmh,
               isEstimated: lap.confidence !== "high",
+              avgHeartRate: lap.avgHeartRate,
+              maxHeartRate: lap.maxHeartRate,
             },
           ]
         }
@@ -495,6 +493,35 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
   const formatDistance = (meters: number) => {
     return (meters / 1000).toFixed(2)
+  }
+
+  const getHRRange = (laps: (AnalyzedLap | LapGroup)[]): { minHR: number; maxHR: number } => {
+    let minHR = Number.POSITIVE_INFINITY
+    let maxHR = 0
+
+    const processLap = (lap: AnalyzedLap) => {
+      if (lap.avgHeartRate) {
+        minHR = Math.min(minHR, lap.avgHeartRate)
+        maxHR = Math.max(maxHR, lap.avgHeartRate)
+      }
+      if (lap.maxHeartRate) {
+        maxHR = Math.max(maxHR, lap.maxHeartRate)
+      }
+    }
+
+    for (const item of laps) {
+      if (isLapGroup(item)) {
+        item.laps.forEach(processLap)
+      } else {
+        processLap(item)
+      }
+    }
+
+    if (minHR === Number.POSITIVE_INFINITY) minHR = 100
+    if (maxHR === 0) maxHR = 200
+    minHR = Math.max(60, minHR - 10)
+
+    return { minHR, maxHR }
   }
 
   if (!isConnected) {
@@ -625,243 +652,133 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
             Siste {activities.length} løpeøkter - velg en for å importere
           </p>
           <div className="space-y-2">
-            {activities.map((activity) => (
-              <div key={activity.id} className="overflow-hidden rounded-xl border border-border bg-card">
-                <button
-                  onClick={() => selectActivity(activity.id)}
-                  className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-muted/30"
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-foreground">{activity.name}</span>
-                      {importedIds.has(activity.id) && (
-                        <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                          Importert
+            {activities.map((activity) => {
+              const laps = activityLaps[activity.id] || []
+              const hrRange = getHRRange(laps)
+
+              return (
+                <div key={activity.id} className="overflow-hidden rounded-xl border border-border bg-card">
+                  <button
+                    onClick={() => selectActivity(activity.id)}
+                    className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-muted/30"
+                  >
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-foreground">{activity.name}</span>
+                        {importedIds.has(activity.id) && (
+                          <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                            Importert
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                          <Calendar className="h-3.5 w-3.5" />
+                          {formatDate(activity.start_date_local)}
                         </span>
+                        <span>{formatDistance(activity.distance)} km</span>
+                        <span>{formatTime(activity.moving_time)}</span>
+                      </div>
+                    </div>
+                    <div className="ml-3 flex items-center gap-2">
+                      {expandedActivity === activity.id ? (
+                        <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5 text-muted-foreground" />
                       )}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5" />
-                        {formatDate(activity.start_date_local)}
-                      </span>
-                      <span>{formatDistance(activity.distance)} km</span>
-                      <span>{formatTime(activity.moving_time)}</span>
-                    </div>
-                  </div>
-                  <div className="ml-3 flex items-center gap-2">
-                    {expandedActivity === activity.id ? (
-                      <ChevronUp className="h-5 w-5 text-muted-foreground" />
-                    ) : (
-                      <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                </button>
+                  </button>
 
-                {expandedActivity === activity.id && (
-                  <div className="border-t border-border bg-muted/20 p-4">
-                    {loadingLaps === activity.id ? (
-                      <div className="flex items-center justify-center py-4">
-                        <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
-                      </div>
-                    ) : activityLaps[activity.id] ? (
-                      <div className="space-y-3">
-                        <div className="space-y-2">
-                          {(() => {
-                            const groupedItems = groupConsecutiveWorkLaps(activityLaps[activity.id])
-                            let lapCounter = 0
-
-                            return groupedItems.map((item, groupIndex) => {
-                              if (isLapGroup(item)) {
-                                // Render gruppe med flere laps
-                                const startLapNumber = lapCounter + 1
-                                lapCounter += item.laps.length
-
-                                return (
-                                  <div key={`group-${groupIndex}`} className="space-y-1">
-                                    {/* Individual laps i gruppen */}
-                                    {item.laps.map((lap, lapIndex) => (
-                                      <div
-                                        key={lap.original.id}
-                                        className="flex items-center justify-between rounded-lg bg-card border border-border p-3"
-                                      >
-                                        <div className="flex items-center gap-3">
-                                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-green-500/20 text-sm font-bold text-green-500">
-                                            {startLapNumber + lapIndex}
-                                          </div>
-                                          <div>
-                                            <div className="flex items-center gap-2">
-                                              <span className="font-medium text-foreground">
-                                                {formatTime(lap.original.moving_time)}
-                                              </span>
-                                              {lap.note && (
-                                                <span className="text-xs text-muted-foreground">{lap.note}</span>
-                                              )}
-                                            </div>
-                                            <div className="text-xs text-muted-foreground">
-                                              {formatDistance(lap.bislett_distance)} km · {lap.estimatedRounds} runde
-                                              {lap.estimatedRounds > 1 ? "r" : ""}
-                                              {lap.estimatedRounds > 1 && (
-                                                <span className="text-amber-500 ml-1">(antatt)</span>
-                                              )}
-                                            </div>
-                                          </div>
-                                        </div>
-                                        <div className="text-right">
-                                          <div className="font-mono text-sm font-semibold text-foreground">
-                                            {formatPace(lap.pacePerKm)} /km
-                                          </div>
-                                          <div className="text-xs text-muted-foreground">
-                                            {lap.speedKmh.toFixed(1)} km/t
-                                          </div>
-                                        </div>
-                                      </div>
-                                    ))}
-                                    {/* Snittpace-oppsummering for gruppen */}
-                                    <div className="flex items-center justify-between rounded-lg bg-green-500/5 border border-green-500/20 p-3 ml-4">
-                                      <div className="flex items-center gap-3">
-                                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-green-500/30 text-sm font-bold text-green-500">
-                                          Σ
-                                        </div>
-                                        <div>
-                                          <div className="flex items-center gap-2">
-                                            <span className="font-medium text-green-500">
-                                              Snitt for {item.totalRounds} runder
-                                            </span>
-                                            {item.laps.some((l) => l.estimatedRounds > 1) && (
-                                              <span className="text-xs text-muted-foreground">(inkl. estimat)</span>
-                                            )}
-                                          </div>
-                                          <div className="text-xs text-muted-foreground">
-                                            {formatTime(item.totalTime)} · {formatDistance(item.totalDistance)} km ·{" "}
-                                            {item.laps.length} drag
-                                          </div>
-                                        </div>
-                                      </div>
-                                      <div className="text-right">
-                                        <div className="font-mono text-sm font-semibold text-green-500">
-                                          {formatPace(item.avgPacePerKm)} /km
-                                        </div>
-                                        <div className="text-xs text-muted-foreground">
-                                          {item.avgSpeedKmh.toFixed(1)} km/t
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                )
-                              } else {
-                                // Render enkelt lap (warmup, pause, cooldown, eller single work lap)
-                                const lap = item
-                                if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
-                                  lapCounter++
-                                }
-
-                                return (
-                                  <div
-                                    key={lap.original.id}
-                                    className={`flex items-center justify-between rounded-lg p-3 ${
-                                      lap.isWarmup
-                                        ? "bg-amber-500/10 border border-amber-500/20"
-                                        : lap.isPause
-                                          ? "bg-sky-500/10 border border-sky-500/20"
-                                          : lap.isCooldown
-                                            ? "bg-amber-500/10 border border-amber-500/20"
-                                            : "bg-green-500/10 border border-green-500/20"
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-3">
-                                      <div
-                                        className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${
-                                          lap.isWarmup
-                                            ? "bg-amber-500/20 text-amber-500"
-                                            : lap.isPause
-                                              ? "bg-sky-500/20 text-sky-500"
-                                              : lap.isCooldown
-                                                ? "bg-amber-500/20 text-amber-500"
-                                                : "bg-green-500/20 text-green-500"
-                                        }`}
-                                      >
-                                        {lap.isWarmup ? (
-                                          <Flame className="h-4 w-4" />
-                                        ) : lap.isPause ? (
-                                          <Pause className="h-4 w-4" />
-                                        ) : lap.isCooldown ? (
-                                          <Wind className="h-4 w-4" />
-                                        ) : (
-                                          lapCounter
-                                        )}
-                                      </div>
-                                      <div>
-                                        <div className="flex items-center gap-2">
-                                          <span className="font-medium text-foreground">
-                                            {formatTime(lap.original.moving_time)}
-                                          </span>
-                                          {lap.note && (
-                                            <span
-                                              className={`text-xs ${
-                                                lap.isWarmup
-                                                  ? "text-amber-500"
-                                                  : lap.isPause
-                                                    ? "text-sky-500"
-                                                    : lap.isCooldown
-                                                      ? "text-amber-500"
-                                                      : "text-muted-foreground"
-                                              }`}
-                                            >
-                                              {lap.note}
-                                            </span>
-                                          )}
-                                        </div>
-                                        {!lap.isPause && (
-                                          <div className="text-xs text-muted-foreground">
-                                            {lap.isWarmup || lap.isCooldown ? (
-                                              `${formatDistance(lap.original.original_distance || lap.original.distance)} km (GPS)`
-                                            ) : (
-                                              <>
-                                                {formatDistance(lap.bislett_distance)} km · {lap.estimatedRounds} runde
-                                                {lap.estimatedRounds > 1 ? "r" : ""}
-                                                {lap.estimatedRounds > 1 && (
-                                                  <span className="text-amber-500 ml-1">(antatt)</span>
-                                                )}
-                                              </>
-                                            )}
-                                          </div>
-                                        )}
-                                      </div>
-                                    </div>
-                                    {!lap.isPause && (
-                                      <div className="text-right">
-                                        <div className="font-mono text-sm font-semibold text-foreground">
-                                          {formatPace(lap.pacePerKm)} /km
-                                        </div>
-                                        <div className="text-xs text-muted-foreground">
-                                          {lap.speedKmh.toFixed(1)} km/t
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                )
-                              }
-                            })
-                          })()}
+                  {expandedActivity === activity.id && (
+                    <div className="border-t border-border bg-muted/20 p-4">
+                      {loadingLaps === activity.id ? (
+                        <div className="flex items-center justify-center py-4">
+                          <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
                         </div>
+                      ) : laps.length > 0 ? (
+                        <div className="space-y-3">
+                          <div className="space-y-2">
+                            {(() => {
+                              let lapCounter = 0
 
-                        <Button onClick={() => handleImportLaps(activity)} className="w-full" variant="secondary">
-                          {importedIds.has(activity.id) ? (
-                            <>
-                              <Check className="mr-2 h-4 w-4" />
-                              Importert
-                            </>
-                          ) : (
-                            "Importer alle laps"
-                          )}
-                        </Button>
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-            ))}
+                              return laps.map((item, index) => {
+                                if (isLapGroup(item)) {
+                                  const startLapNumber = lapCounter + 1
+                                  lapCounter += item.laps.length
+
+                                  return (
+                                    <div key={`group-${index}`} className="space-y-1">
+                                      {item.laps.map((lap, lapIndex) => (
+                                        <LapCard
+                                          key={lap.original.id}
+                                          lap={lap}
+                                          lapNumber={startLapNumber + lapIndex}
+                                          minHR={hrRange.minHR}
+                                          maxHR={hrRange.maxHR}
+                                          formatTime={formatTime}
+                                          formatDistance={formatDistance}
+                                          formatPace={formatPace}
+                                        />
+                                      ))}
+                                      <GroupSummaryCard
+                                        totalRounds={item.totalRounds}
+                                        totalTime={item.totalTime}
+                                        totalDistance={item.totalDistance}
+                                        lapCount={item.laps.length}
+                                        avgPacePerKm={item.avgPacePerKm}
+                                        avgSpeedKmh={item.avgSpeedKmh}
+                                        avgHeartRate={item.avgHeartRate}
+                                        maxHeartRate={item.maxHeartRate}
+                                        hasEstimates={item.laps.some((l) => l.estimatedRounds > 1)}
+                                        minHR={hrRange.minHR}
+                                        maxHR={hrRange.maxHR}
+                                        formatTime={formatTime}
+                                        formatDistance={formatDistance}
+                                        formatPace={formatPace}
+                                      />
+                                    </div>
+                                  )
+                                } else {
+                                  if (!item.isWarmup && !item.isPause && !item.isCooldown) {
+                                    lapCounter++
+                                  }
+
+                                  return (
+                                    <LapCard
+                                      key={item.original.id}
+                                      lap={item}
+                                      lapNumber={
+                                        !item.isWarmup && !item.isPause && !item.isCooldown ? lapCounter : undefined
+                                      }
+                                      minHR={hrRange.minHR}
+                                      maxHR={hrRange.maxHR}
+                                      formatTime={formatTime}
+                                      formatDistance={formatDistance}
+                                      formatPace={formatPace}
+                                    />
+                                  )
+                                }
+                              })
+                            })()}
+                          </div>
+
+                          <Button onClick={() => handleImportLaps(activity)} className="w-full" variant="secondary">
+                            {importedIds.has(activity.id) ? (
+                              <>
+                                <Check className="mr-2 h-4 w-4" />
+                                Importert
+                              </>
+                            ) : (
+                              "Importer alle laps"
+                            )}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
           <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <Hash className="h-3 w-3" />

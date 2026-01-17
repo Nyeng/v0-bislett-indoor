@@ -15,6 +15,8 @@ export type StravaLap = {
   average_speed: number
   lap_index: number
   original_distance?: number
+  average_heartrate?: number
+  max_heartrate?: number
 }
 
 export type AnalyzedLap = {
@@ -28,6 +30,8 @@ export type AnalyzedLap = {
   bislett_distance: number
   note?: string
   confidence?: "high" | "medium" | "low"
+  avgHeartRate?: number
+  maxHeartRate?: number
 }
 
 export function isPauseLap(lap: StravaLap): boolean {
@@ -133,6 +137,8 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
         speedKmh,
         bislett_distance: 0,
         note: "Oppvarming",
+        avgHeartRate: lap.average_heartrate,
+        maxHeartRate: lap.max_heartrate,
       })
       continue
     }
@@ -149,6 +155,8 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
         speedKmh: 0,
         bislett_distance: 0,
         note: "Pause",
+        avgHeartRate: lap.average_heartrate,
+        maxHeartRate: lap.max_heartrate,
       })
       continue
     }
@@ -169,6 +177,8 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
         speedKmh,
         bislett_distance: 0,
         note: "Nedjogg",
+        avgHeartRate: lap.average_heartrate,
+        maxHeartRate: lap.max_heartrate,
       })
       continue
     }
@@ -202,6 +212,8 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
       bislett_distance: bislettDistance,
       note,
       confidence,
+      avgHeartRate: lap.average_heartrate,
+      maxHeartRate: lap.max_heartrate,
     })
   }
 
