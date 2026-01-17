@@ -2,7 +2,18 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import { RefreshCw, Check, Calendar, ExternalLink, ChevronDown, ChevronUp, Flame, Pause, Wind } from "lucide-react"
+import {
+  RefreshCw,
+  Check,
+  Calendar,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  Pause,
+  Wind,
+  Hash,
+} from "lucide-react"
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY } from "@/lib/mock-strava-data"
 
@@ -817,6 +828,13 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
                 )}
               </div>
             ))}
+          </div>
+          <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+            <Hash className="h-3 w-3" />
+            <span>
+              Husk å tagge nye Bislett-økter med <span className="font-mono text-amber-500">#bi200</span> i navnet eller
+              beskrivelsen
+            </span>
           </div>
         </div>
       )}
