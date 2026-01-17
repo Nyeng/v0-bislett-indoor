@@ -17,6 +17,10 @@ import {
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY } from "@/lib/mock-strava-data"
 
+const ACTIVITIES_CACHE_KEY = "bislett_strava_activities"
+const ACTIVITIES_CACHE_TIMESTAMP_KEY = "bislett_strava_activities_timestamp"
+const CACHE_DURATION_MS = 5 * 60 * 1000 // 5 minutes
+
 type StravaActivity = {
   id: number
   name: string
@@ -28,6 +32,7 @@ type StravaActivity = {
   start_date_local: string
   location_city?: string
   average_speed: number
+  description?: string
 }
 
 type LapGroup = {
@@ -136,6 +141,32 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   const [loadingLaps, setLoadingLaps] = useState<number | null>(null)
   const [isTestMode, setIsTestMode] = useState(false)
 
+  const loadFromCache = useCallback((): StravaActivity[] | null => {
+    try {
+      const cached = localStorage.getItem(ACTIVITIES_CACHE_KEY)
+      const timestamp = localStorage.getItem(ACTIVITIES_CACHE_TIMESTAMP_KEY)
+
+      if (cached && timestamp) {
+        const age = Date.now() - Number.parseInt(timestamp)
+        if (age < CACHE_DURATION_MS) {
+          return JSON.parse(cached)
+        }
+      }
+    } catch {
+      // Ignore cache errors
+    }
+    return null
+  }, [])
+
+  const saveToCache = useCallback((activities: StravaActivity[]) => {
+    try {
+      localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(activities))
+      localStorage.setItem(ACTIVITIES_CACHE_TIMESTAMP_KEY, Date.now().toString())
+    } catch {
+      // Ignore cache errors
+    }
+  }, [])
+
   const loadMockData = useCallback(() => {
     setIsTestMode(true)
     setIsConnected(true)
@@ -154,46 +185,57 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     }
   }, [loadMockData])
 
-  const fetchActivities = useCallback(async (token: string) => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      console.log("[v0] Fetching activities with token:", token.substring(0, 10) + "...")
-      const response = await fetch("/api/strava/activities", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
-
-      const data = await response.json()
-      console.log("[v0] Activities response:", response.status, data)
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          const refreshToken = localStorage.getItem("strava_refresh_token")
-          if (refreshToken) {
-            await refreshAccessToken(refreshToken)
-            return
-          }
-          disconnect()
-          throw new Error("Sesjonen har utløpt, vennligst koble til på nytt")
+  const fetchActivities = useCallback(
+    async (token: string, forceRefresh = false) => {
+      // Check cache first unless force refresh
+      if (!forceRefresh) {
+        const cachedActivities = loadFromCache()
+        if (cachedActivities) {
+          setActivities(cachedActivities)
+          return
         }
-        throw new Error(data.details || data.error || "Kunne ikke hente aktiviteter")
       }
 
-      const indoorRuns = data.filter(
-        (a: StravaActivity) =>
-          a.type === "Run" && (a.sport_type === "Run" || a.sport_type === "IndoorRun" || a.sport_type === "Treadmill"),
-      )
-      console.log("[v0] Indoor runs found:", indoorRuns.length)
-      setActivities(indoorRuns.slice(0, 20))
-    } catch (err) {
-      console.log("[v0] fetchActivities error:", err)
-      setError(err instanceof Error ? err.message : "Noe gikk galt")
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
+      setIsLoading(true)
+      setError(null)
+      try {
+        const response = await fetch("/api/strava/activities", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+
+        const data = await response.json()
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            const refreshToken = localStorage.getItem("strava_refresh_token")
+            if (refreshToken) {
+              await refreshAccessToken(refreshToken)
+              return
+            }
+            disconnect()
+            throw new Error("Sesjonen har utløpt, vennligst koble til på nytt")
+          }
+          throw new Error(data.details || data.error || "Kunne ikke hente aktiviteter")
+        }
+
+        const indoorRuns = data.filter(
+          (a: StravaActivity) =>
+            a.type === "Run" &&
+            (a.sport_type === "Run" || a.sport_type === "IndoorRun" || a.sport_type === "Treadmill"),
+        )
+
+        setActivities(indoorRuns)
+        saveToCache(indoorRuns)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Noe gikk galt")
+      } finally {
+        setIsLoading(false)
+      }
+    },
+    [loadFromCache, saveToCache],
+  )
 
   const fetchLaps = async (activityId: number) => {
     const token = sessionStorage.getItem("strava_access_token")
@@ -277,33 +319,21 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   useEffect(() => {
     const checkAuth = async () => {
       const token = sessionStorage.getItem("strava_access_token")
-      const refreshToken = localStorage.getItem("strava_refresh_token") // Use localStorage for persistence
+      const refreshToken = localStorage.getItem("strava_refresh_token")
       const expiresAt = localStorage.getItem("strava_expires_at")
 
-      // Check if token is expired or about to expire
       const isExpired = expiresAt && Date.now() / 1000 > Number.parseInt(expiresAt) - 300
 
       if (token && !isExpired) {
         setIsConnected(true)
-        fetchActivities(token)
+        fetchActivities(token) // Will use cache if available
       } else if (refreshToken) {
-        // Token expired but we have refresh token, try to refresh
         await refreshAccessToken(refreshToken)
       } else {
         generateAuthUrl()
       }
     }
     checkAuth()
-  }, [fetchActivities])
-
-  useEffect(() => {
-    const token = sessionStorage.getItem("strava_access_token")
-    if (token) {
-      setIsConnected(true)
-      fetchActivities(token)
-    } else {
-      generateAuthUrl()
-    }
   }, [fetchActivities])
 
   const generateAuthUrl = async () => {
@@ -387,6 +417,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     sessionStorage.removeItem("strava_access_token")
     localStorage.removeItem("strava_refresh_token")
     localStorage.removeItem("strava_expires_at")
+    localStorage.removeItem(ACTIVITIES_CACHE_KEY)
+    localStorage.removeItem(ACTIVITIES_CACHE_TIMESTAMP_KEY)
     setIsConnected(false)
     setActivities([])
     setImportedIds(new Set())
@@ -546,9 +578,10 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
               size="sm"
               onClick={() => {
                 const token = sessionStorage.getItem("strava_access_token")
-                if (token) fetchActivities(token)
+                if (token) fetchActivities(token, true)
               }}
               disabled={isLoading}
+              title="Hent nye aktiviteter fra Strava"
             >
               <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
             </Button>
@@ -579,21 +612,17 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       ) : activities.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-6 text-center">
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-            <span className="text-xl text-muted-foreground">#</span>
+            <Calendar className="h-6 w-6 text-muted-foreground" />
           </div>
-          <p className="font-medium text-foreground">Ingen Bislett-økter funnet</p>
+          <p className="font-medium text-foreground">Ingen løpeøkter funnet</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Legg til{" "}
-            <code className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-amber-600 dark:text-amber-400">
-              #bi200
-            </code>{" "}
-            i <strong>aktivitetsnavnet</strong> på Strava for at den skal vises her.
+            Prøv å oppdatere eller sjekk at du har løpeaktiviteter på Strava.
           </p>
         </div>
       ) : (
         <div className="space-y-2">
           <p className="px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Klikk for å se laps og importere
+            Siste {activities.length} løpeøkter - velg en for å importere
           </p>
           <div className="space-y-2">
             {activities.map((activity) => (
