@@ -135,6 +135,102 @@ type Props = {
   onLoadMockData?: () => void
 }
 
+type HeartRateStream = {
+  heartrate: number[] | null
+  time: number[] | null
+}
+
+function HeartRateTimeline({
+  stream,
+  lapStartTimes,
+  laps,
+}: {
+  stream: HeartRateStream
+  lapStartTimes: number[]
+  laps: (AnalyzedLap | LapGroup)[]
+}) {
+  if (!stream.heartrate || !stream.time || stream.heartrate.length === 0) {
+    return null
+  }
+
+  const hrData = stream.heartrate
+  const timeData = stream.time
+  const minHR = Math.min(...hrData)
+  const maxHR = Math.max(...hrData)
+  const totalTime = timeData[timeData.length - 1]
+
+  // Lag gradient basert på heartrate data
+  const getHRColor = (hr: number) => {
+    const normalized = (hr - minHR) / (maxHR - minHR)
+    // Fra grønn (lav) via gul til rød (høy)
+    if (normalized < 0.5) {
+      const g = Math.round(200 + normalized * 55)
+      const r = Math.round(normalized * 2 * 255)
+      return `rgb(${r}, ${g}, 100)`
+    } else {
+      const r = 255
+      const g = Math.round(255 - (normalized - 0.5) * 2 * 200)
+      return `rgb(${r}, ${g}, 80)`
+    }
+  }
+
+  // Samle HR-verdier i segmenter for bedre ytelse
+  const segments = 100
+  const segmentSize = Math.ceil(hrData.length / segments)
+  const segmentData: { hr: number; time: number }[] = []
+
+  for (let i = 0; i < segments; i++) {
+    const start = i * segmentSize
+    const end = Math.min(start + segmentSize, hrData.length)
+    const segmentHRs = hrData.slice(start, end)
+    const avgHR = segmentHRs.reduce((a, b) => a + b, 0) / segmentHRs.length
+    const avgTime = (timeData[start] + timeData[Math.min(end - 1, timeData.length - 1)]) / 2
+    segmentData.push({ hr: avgHR, time: avgTime })
+  }
+
+  return (
+    <div className="mt-4 rounded-xl bg-card/50 border border-border p-4">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-medium text-muted-foreground">Puls over tid</span>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span>{Math.round(minHR)} bpm</span>
+          <div
+            className="w-16 h-2 rounded-full"
+            style={{
+              background: `linear-gradient(to right, rgb(100, 200, 100), rgb(255, 200, 80), rgb(255, 80, 80))`,
+            }}
+          />
+          <span>{Math.round(maxHR)} bpm</span>
+        </div>
+      </div>
+
+      {/* Heartrate stripe */}
+      <div className="relative h-8 rounded-lg overflow-hidden flex">
+        {segmentData.map((seg, i) => (
+          <div
+            key={i}
+            className="h-full flex-1"
+            style={{ backgroundColor: getHRColor(seg.hr) }}
+            title={`${Math.round(seg.hr)} bpm`}
+          />
+        ))}
+      </div>
+
+      {/* Lap markers */}
+      <div className="relative h-4 mt-1">
+        {lapStartTimes.slice(1).map((startTime, i) => {
+          const position = (startTime / totalTime) * 100
+          return (
+            <div key={i} className="absolute top-0 w-px h-full bg-foreground/30" style={{ left: `${position}%` }}>
+              <span className="absolute -top-0 left-1 text-[9px] text-muted-foreground">{i + 2}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   const [isConnected, setIsConnected] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
@@ -146,6 +242,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   const [activityLaps, setActivityLaps] = useState<Record<number, (AnalyzedLap | LapGroup)[]>>({})
   const [loadingLaps, setLoadingLaps] = useState<number | null>(null)
   const [isTestMode, setIsTestMode] = useState(false)
+  const [activityStreams, setActivityStreams] = useState<Record<number, HeartRateStream>>({})
 
   const loadFromCache = useCallback((): StravaActivity[] | null => {
     try {
@@ -248,17 +345,28 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
     setLoadingLaps(activityId)
     try {
-      const response = await fetch(`/api/strava/activities/${activityId}/laps`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
+      const [lapsResponse, streamsResponse] = await Promise.all([
+        fetch(`/api/strava/activities/${activityId}/laps`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`/api/strava/activities/${activityId}/streams`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ])
 
-      if (!response.ok) {
+      if (!lapsResponse.ok) {
         throw new Error("Kunne ikke hente laps")
       }
 
-      const laps: StravaLap[] = await response.json()
+      const laps: StravaLap[] = await lapsResponse.json()
+
+      if (streamsResponse.ok) {
+        const streamData: HeartRateStream = await streamsResponse.json()
+        setActivityStreams((prev) => ({
+          ...prev,
+          [activityId]: streamData,
+        }))
+      }
 
       const lapsWithOriginal = laps.map((lap) => ({
         ...lap,
@@ -524,6 +632,25 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     return { minHR, maxHR }
   }
 
+  const getLapStartTimes = (laps: (AnalyzedLap | LapGroup)[]): number[] => {
+    const times: number[] = [0]
+    let cumulative = 0
+
+    for (const item of laps) {
+      if (isLapGroup(item)) {
+        for (const lap of item.laps) {
+          cumulative += lap.original.moving_time
+          times.push(cumulative)
+        }
+      } else {
+        cumulative += item.original.moving_time
+        times.push(cumulative)
+      }
+    }
+
+    return times
+  }
+
   if (!isConnected) {
     return (
       <div className="mb-6 rounded-2xl border border-border bg-card p-6">
@@ -647,139 +774,137 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
-          <p className="px-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Siste {activities.length} løpeøkter - velg en for å importere
-          </p>
-          <div className="space-y-2">
-            {activities.map((activity) => {
-              const laps = activityLaps[activity.id] || []
-              const hrRange = getHRRange(laps)
-
-              return (
-                <div key={activity.id} className="overflow-hidden rounded-xl border border-border bg-card">
-                  <button
-                    onClick={() => selectActivity(activity.id)}
-                    className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-muted/30"
-                  >
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-foreground">{activity.name}</span>
-                        {importedIds.has(activity.id) && (
-                          <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                            Importert
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3.5 w-3.5" />
-                          {formatDate(activity.start_date_local)}
-                        </span>
-                        <span>{formatDistance(activity.distance)} km</span>
-                        <span>{formatTime(activity.moving_time)}</span>
-                      </div>
-                    </div>
-                    <div className="ml-3 flex items-center gap-2">
-                      {expandedActivity === activity.id ? (
-                        <ChevronUp className="h-5 w-5 text-muted-foreground" />
-                      ) : (
-                        <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                      )}
-                    </div>
-                  </button>
-
-                  {expandedActivity === activity.id && (
-                    <div className="border-t border-border bg-muted/20 p-4">
-                      {loadingLaps === activity.id ? (
-                        <div className="flex items-center justify-center py-4">
-                          <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
-                        </div>
-                      ) : laps.length > 0 ? (
-                        <div className="space-y-3">
-                          <div className="space-y-2">
-                            {(() => {
-                              let lapCounter = 0
-
-                              return laps.map((item, index) => {
-                                if (isLapGroup(item)) {
-                                  const startLapNumber = lapCounter + 1
-                                  lapCounter += item.laps.length
-
-                                  return (
-                                    <div key={`group-${index}`} className="space-y-1">
-                                      {item.laps.map((lap, lapIndex) => (
-                                        <LapCard
-                                          key={lap.original.id}
-                                          lap={lap}
-                                          lapNumber={startLapNumber + lapIndex}
-                                          minHR={hrRange.minHR}
-                                          maxHR={hrRange.maxHR}
-                                          formatTime={formatTime}
-                                          formatDistance={formatDistance}
-                                          formatPace={formatPace}
-                                        />
-                                      ))}
-                                      <GroupSummaryCard
-                                        totalRounds={item.totalRounds}
-                                        totalTime={item.totalTime}
-                                        totalDistance={item.totalDistance}
-                                        lapCount={item.laps.length}
-                                        avgPacePerKm={item.avgPacePerKm}
-                                        avgSpeedKmh={item.avgSpeedKmh}
-                                        avgHeartRate={item.avgHeartRate}
-                                        maxHeartRate={item.maxHeartRate}
-                                        hasEstimates={item.laps.some((l) => l.estimatedRounds > 1)}
-                                        minHR={hrRange.minHR}
-                                        maxHR={hrRange.maxHR}
-                                        formatTime={formatTime}
-                                        formatDistance={formatDistance}
-                                        formatPace={formatPace}
-                                      />
-                                    </div>
-                                  )
-                                } else {
-                                  if (!item.isWarmup && !item.isPause && !item.isCooldown) {
-                                    lapCounter++
-                                  }
-
-                                  return (
-                                    <LapCard
-                                      key={item.original.id}
-                                      lap={item}
-                                      lapNumber={
-                                        !item.isWarmup && !item.isPause && !item.isCooldown ? lapCounter : undefined
-                                      }
-                                      minHR={hrRange.minHR}
-                                      maxHR={hrRange.maxHR}
-                                      formatTime={formatTime}
-                                      formatDistance={formatDistance}
-                                      formatPace={formatPace}
-                                    />
-                                  )
-                                }
-                              })
-                            })()}
-                          </div>
-
-                          <Button onClick={() => handleImportLaps(activity)} className="w-full" variant="secondary">
-                            {importedIds.has(activity.id) ? (
-                              <>
-                                <Check className="mr-2 h-4 w-4" />
-                                Importert
-                              </>
-                            ) : (
-                              "Importer alle laps"
-                            )}
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
+        <div className="space-y-3">
+          {activities.map((activity) => (
+            <div
+              key={activity.id}
+              className={`rounded-xl border transition-all ${
+                expandedActivity === activity.id
+                  ? "border-primary/50 bg-primary/5"
+                  : "border-border bg-card hover:border-primary/30"
+              }`}
+            >
+              <button
+                onClick={() => selectActivity(activity.id)}
+                className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-muted/30"
+              >
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-foreground">{activity.name}</span>
+                    {importedIds.has(activity.id) && (
+                      <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                        Importert
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5" />
+                      {formatDate(activity.start_date_local)}
+                    </span>
+                    <span>{formatDistance(activity.distance)} km</span>
+                    <span>{formatTime(activity.moving_time)}</span>
+                  </div>
+                </div>
+                <div className="ml-3 flex items-center gap-2">
+                  {expandedActivity === activity.id ? (
+                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
                   )}
                 </div>
-              )
-            })}
-          </div>
+              </button>
+
+              {expandedActivity === activity.id && activityLaps[activity.id] && (
+                <div className="border-t border-border p-4">
+                  {activityStreams[activity.id] && (
+                    <HeartRateTimeline
+                      stream={activityStreams[activity.id]}
+                      lapStartTimes={getLapStartTimes(activityLaps[activity.id])}
+                      laps={activityLaps[activity.id]}
+                    />
+                  )}
+
+                  <div className="space-y-3">
+                    <div className="space-y-2">
+                      {(() => {
+                        let lapCounter = 0
+
+                        return activityLaps[activity.id].map((item, index) => {
+                          if (isLapGroup(item)) {
+                            const startLapNumber = lapCounter + 1
+                            lapCounter += item.laps.length
+
+                            return (
+                              <div key={`group-${index}`} className="space-y-1">
+                                {item.laps.map((lap, lapIndex) => (
+                                  <LapCard
+                                    key={lap.original.id}
+                                    lap={lap}
+                                    lapNumber={startLapNumber + lapIndex}
+                                    minHR={getHRRange(activityLaps[activity.id]).minHR}
+                                    maxHR={getHRRange(activityLaps[activity.id]).maxHR}
+                                    formatTime={formatTime}
+                                    formatDistance={formatDistance}
+                                    formatPace={formatPace}
+                                  />
+                                ))}
+                                <GroupSummaryCard
+                                  totalRounds={item.totalRounds}
+                                  totalTime={item.totalTime}
+                                  totalDistance={item.totalDistance}
+                                  lapCount={item.laps.length}
+                                  avgPacePerKm={item.avgPacePerKm}
+                                  avgSpeedKmh={item.avgSpeedKmh}
+                                  avgHeartRate={item.avgHeartRate}
+                                  maxHeartRate={item.maxHeartRate}
+                                  hasEstimates={item.laps.some((l) => l.estimatedRounds > 1)}
+                                  minHR={getHRRange(activityLaps[activity.id]).minHR}
+                                  maxHR={getHRRange(activityLaps[activity.id]).maxHR}
+                                  formatTime={formatTime}
+                                  formatDistance={formatDistance}
+                                  formatPace={formatPace}
+                                />
+                              </div>
+                            )
+                          } else {
+                            if (!item.isWarmup && !item.isPause && !item.isCooldown) {
+                              lapCounter++
+                            }
+
+                            return (
+                              <LapCard
+                                key={item.original.id}
+                                lap={item}
+                                lapNumber={!item.isWarmup && !item.isPause && !item.isCooldown ? lapCounter : undefined}
+                                minHR={getHRRange(activityLaps[activity.id]).minHR}
+                                maxHR={getHRRange(activityLaps[activity.id]).maxHR}
+                                formatTime={formatTime}
+                                formatDistance={formatDistance}
+                                formatPace={formatPace}
+                              />
+                            )
+                          }
+                        })
+                      })()}
+                    </div>
+
+                    <Button onClick={() => handleImportLaps(activity)} className="w-full" variant="secondary">
+                      {importedIds.has(activity.id) ? (
+                        <>
+                          <Check className="mr-2 h-4 w-4" />
+                          Importert
+                        </>
+                      ) : (
+                        "Importer alle laps"
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+
           <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <Hash className="h-3 w-3" />
             <span>
