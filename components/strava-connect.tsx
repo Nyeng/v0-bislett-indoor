@@ -158,11 +158,15 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     setIsLoading(true)
     setError(null)
     try {
+      console.log("[v0] Fetching activities with token:", token.substring(0, 10) + "...")
       const response = await fetch("/api/strava/activities", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       })
+
+      const data = await response.json()
+      console.log("[v0] Activities response:", response.status, data)
 
       if (!response.ok) {
         if (response.status === 401) {
@@ -174,16 +178,17 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
           disconnect()
           throw new Error("Sesjonen har utløpt, vennligst koble til på nytt")
         }
-        throw new Error("Kunne ikke hente aktiviteter")
+        throw new Error(data.details || data.error || "Kunne ikke hente aktiviteter")
       }
 
-      const data = await response.json()
       const indoorRuns = data.filter(
         (a: StravaActivity) =>
           a.type === "Run" && (a.sport_type === "Run" || a.sport_type === "IndoorRun" || a.sport_type === "Treadmill"),
       )
+      console.log("[v0] Indoor runs found:", indoorRuns.length)
       setActivities(indoorRuns.slice(0, 20))
     } catch (err) {
+      console.log("[v0] fetchActivities error:", err)
       setError(err instanceof Error ? err.message : "Noe gikk galt")
     } finally {
       setIsLoading(false)
