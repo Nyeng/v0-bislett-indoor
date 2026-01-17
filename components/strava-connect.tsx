@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import { RefreshCw, Check, Calendar, ExternalLink, ChevronDown, ChevronUp, Hash } from "lucide-react"
+import { RefreshCw, Calendar, ExternalLink, ChevronDown, ChevronUp, Hash } from "lucide-react"
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
-import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY } from "@/lib/mock-strava-data"
+import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard, GroupSummaryCard } from "@/components/lap-card"
 
 const ACTIVITIES_CACHE_KEY = "bislett_strava_activities"
@@ -140,95 +140,17 @@ type HeartRateStream = {
   time: number[] | null
 }
 
-function HeartRateTimeline({
-  stream,
-  lapStartTimes,
-  laps,
-}: {
-  stream: HeartRateStream
-  lapStartTimes: number[]
-  laps: (AnalyzedLap | LapGroup)[]
-}) {
-  if (!stream.heartrate || !stream.time || stream.heartrate.length === 0) {
-    return null
-  }
+function getHRDataForLap(stream: HeartRateStream | undefined, lapStartTime: number, lapEndTime: number): number[] {
+  if (!stream?.heartrate || !stream?.time) return []
 
-  const hrData = stream.heartrate
-  const timeData = stream.time
-  const minHR = Math.min(...hrData)
-  const maxHR = Math.max(...hrData)
-  const totalTime = timeData[timeData.length - 1]
-
-  // Lag gradient basert på heartrate data
-  const getHRColor = (hr: number) => {
-    const normalized = (hr - minHR) / (maxHR - minHR)
-    // Fra grønn (lav) via gul til rød (høy)
-    if (normalized < 0.5) {
-      const g = Math.round(200 + normalized * 55)
-      const r = Math.round(normalized * 2 * 255)
-      return `rgb(${r}, ${g}, 100)`
-    } else {
-      const r = 255
-      const g = Math.round(255 - (normalized - 0.5) * 2 * 200)
-      return `rgb(${r}, ${g}, 80)`
+  const result: number[] = []
+  for (let i = 0; i < stream.time.length; i++) {
+    const t = stream.time[i]
+    if (t >= lapStartTime && t < lapEndTime) {
+      result.push(stream.heartrate[i])
     }
   }
-
-  // Samle HR-verdier i segmenter for bedre ytelse
-  const segments = 100
-  const segmentSize = Math.ceil(hrData.length / segments)
-  const segmentData: { hr: number; time: number }[] = []
-
-  for (let i = 0; i < segments; i++) {
-    const start = i * segmentSize
-    const end = Math.min(start + segmentSize, hrData.length)
-    const segmentHRs = hrData.slice(start, end)
-    const avgHR = segmentHRs.reduce((a, b) => a + b, 0) / segmentHRs.length
-    const avgTime = (timeData[start] + timeData[Math.min(end - 1, timeData.length - 1)]) / 2
-    segmentData.push({ hr: avgHR, time: avgTime })
-  }
-
-  return (
-    <div className="mt-4 rounded-xl bg-card/50 border border-border p-4">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-medium text-muted-foreground">Puls over tid</span>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span>{Math.round(minHR)} bpm</span>
-          <div
-            className="w-16 h-2 rounded-full"
-            style={{
-              background: `linear-gradient(to right, rgb(100, 200, 100), rgb(255, 200, 80), rgb(255, 80, 80))`,
-            }}
-          />
-          <span>{Math.round(maxHR)} bpm</span>
-        </div>
-      </div>
-
-      {/* Heartrate stripe */}
-      <div className="relative h-8 rounded-lg overflow-hidden flex">
-        {segmentData.map((seg, i) => (
-          <div
-            key={i}
-            className="h-full flex-1"
-            style={{ backgroundColor: getHRColor(seg.hr) }}
-            title={`${Math.round(seg.hr)} bpm`}
-          />
-        ))}
-      </div>
-
-      {/* Lap markers */}
-      <div className="relative h-4 mt-1">
-        {lapStartTimes.slice(1).map((startTime, i) => {
-          const position = (startTime / totalTime) * 100
-          return (
-            <div key={i} className="absolute top-0 w-px h-full bg-foreground/30" style={{ left: `${position}%` }}>
-              <span className="absolute -top-0 left-1 text-[9px] text-muted-foreground">{i + 2}</span>
-            </div>
-          )
-        })}
-      </div>
-    </div>
-  )
+  return result
 }
 
 export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
@@ -243,6 +165,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   const [loadingLaps, setLoadingLaps] = useState<number | null>(null)
   const [isTestMode, setIsTestMode] = useState(false)
   const [activityStreams, setActivityStreams] = useState<Record<number, HeartRateStream>>({})
+  const [rawActivityLaps, setRawActivityLaps] = useState<Record<number, AnalyzedLap[]>>({})
 
   const loadFromCache = useCallback((): StravaActivity[] | null => {
     try {
@@ -277,6 +200,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     const analyzedLaps = analyzeLaps(MOCK_STRAVA_LAPS)
     const groupedLaps = groupConsecutiveWorkLaps(analyzedLaps)
     setActivityLaps({ [MOCK_STRAVA_ACTIVITY.id]: groupedLaps })
+    setRawActivityLaps({ [MOCK_STRAVA_ACTIVITY.id]: analyzedLaps })
+    setActivityStreams({ [MOCK_STRAVA_ACTIVITY.id]: MOCK_HEARTRATE_STREAM })
     setExpandedActivity(MOCK_STRAVA_ACTIVITY.id)
     onLoadMockData?.()
   }, [onLoadMockData])
@@ -379,6 +304,10 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       setActivityLaps((prev) => ({
         ...prev,
         [activityId]: groupedLaps,
+      }))
+      setRawActivityLaps((prev) => ({
+        ...prev,
+        [activityId]: analyzedLaps,
       }))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunne ikke hente laps")
@@ -525,6 +454,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     setActivities([])
     setImportedIds(new Set())
     setActivityLaps({})
+    setRawActivityLaps({})
     setExpandedActivity(null)
     setIsTestMode(false)
   }
@@ -632,23 +562,18 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     return { minHR, maxHR }
   }
 
-  const getLapStartTimes = (laps: (AnalyzedLap | LapGroup)[]): number[] => {
-    const times: number[] = [0]
+  const getLapTimeRanges = (activityId: number): Map<number, { start: number; end: number }> => {
+    const ranges = new Map<number, { start: number; end: number }>()
+    const rawLaps = rawActivityLaps[activityId]
+    if (!rawLaps) return ranges
+
     let cumulative = 0
-
-    for (const item of laps) {
-      if (isLapGroup(item)) {
-        for (const lap of item.laps) {
-          cumulative += lap.original.moving_time
-          times.push(cumulative)
-        }
-      } else {
-        cumulative += item.original.moving_time
-        times.push(cumulative)
-      }
+    for (const lap of rawLaps) {
+      const start = cumulative
+      cumulative += lap.original.moving_time
+      ranges.set(lap.original.id, { start, end: cumulative })
     }
-
-    return times
+    return ranges
   }
 
   if (!isConnected) {
@@ -817,18 +742,13 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
               {expandedActivity === activity.id && activityLaps[activity.id] && (
                 <div className="border-t border-border p-4">
-                  {activityStreams[activity.id] && (
-                    <HeartRateTimeline
-                      stream={activityStreams[activity.id]}
-                      lapStartTimes={getLapStartTimes(activityLaps[activity.id])}
-                      laps={activityLaps[activity.id]}
-                    />
-                  )}
-
                   <div className="space-y-3">
                     <div className="space-y-2">
                       {(() => {
                         let lapCounter = 0
+                        const stream = activityStreams[activity.id]
+                        const lapTimeRanges = getLapTimeRanges(activity.id)
+                        const { minHR, maxHR } = getHRRange(activityLaps[activity.id])
 
                         return activityLaps[activity.id].map((item, index) => {
                           if (isLapGroup(item)) {
@@ -837,18 +757,26 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
                             return (
                               <div key={`group-${index}`} className="space-y-1">
-                                {item.laps.map((lap, lapIndex) => (
-                                  <LapCard
-                                    key={lap.original.id}
-                                    lap={lap}
-                                    lapNumber={startLapNumber + lapIndex}
-                                    minHR={getHRRange(activityLaps[activity.id]).minHR}
-                                    maxHR={getHRRange(activityLaps[activity.id]).maxHR}
-                                    formatTime={formatTime}
-                                    formatDistance={formatDistance}
-                                    formatPace={formatPace}
-                                  />
-                                ))}
+                                {item.laps.map((lap, lapIndex) => {
+                                  const timeRange = lapTimeRanges.get(lap.original.id)
+                                  const hrData = timeRange
+                                    ? getHRDataForLap(stream, timeRange.start, timeRange.end)
+                                    : []
+
+                                  return (
+                                    <LapCard
+                                      key={lap.original.id}
+                                      lap={lap}
+                                      lapNumber={startLapNumber + lapIndex}
+                                      minHR={minHR}
+                                      maxHR={maxHR}
+                                      formatTime={formatTime}
+                                      formatDistance={formatDistance}
+                                      formatPace={formatPace}
+                                      heartrateData={hrData}
+                                    />
+                                  )
+                                })}
                                 <GroupSummaryCard
                                   totalRounds={item.totalRounds}
                                   totalTime={item.totalTime}
@@ -856,11 +784,9 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
                                   lapCount={item.laps.length}
                                   avgPacePerKm={item.avgPacePerKm}
                                   avgSpeedKmh={item.avgSpeedKmh}
-                                  avgHeartRate={item.avgHeartRate}
-                                  maxHeartRate={item.maxHeartRate}
                                   hasEstimates={item.laps.some((l) => l.estimatedRounds > 1)}
-                                  minHR={getHRRange(activityLaps[activity.id]).minHR}
-                                  maxHR={getHRRange(activityLaps[activity.id]).maxHR}
+                                  minHR={minHR}
+                                  maxHR={maxHR}
                                   formatTime={formatTime}
                                   formatDistance={formatDistance}
                                   formatPace={formatPace}
@@ -872,33 +798,26 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
                               lapCounter++
                             }
 
+                            const timeRange = lapTimeRanges.get(item.original.id)
+                            const hrData = timeRange ? getHRDataForLap(stream, timeRange.start, timeRange.end) : []
+
                             return (
                               <LapCard
                                 key={item.original.id}
                                 lap={item}
                                 lapNumber={!item.isWarmup && !item.isPause && !item.isCooldown ? lapCounter : undefined}
-                                minHR={getHRRange(activityLaps[activity.id]).minHR}
-                                maxHR={getHRRange(activityLaps[activity.id]).maxHR}
+                                minHR={minHR}
+                                maxHR={maxHR}
                                 formatTime={formatTime}
                                 formatDistance={formatDistance}
                                 formatPace={formatPace}
+                                heartrateData={hrData}
                               />
                             )
                           }
                         })
                       })()}
                     </div>
-
-                    <Button onClick={() => handleImportLaps(activity)} className="w-full" variant="secondary">
-                      {importedIds.has(activity.id) ? (
-                        <>
-                          <Check className="mr-2 h-4 w-4" />
-                          Importert
-                        </>
-                      ) : (
-                        "Importer alle laps"
-                      )}
-                    </Button>
                   </div>
                 </div>
               )}

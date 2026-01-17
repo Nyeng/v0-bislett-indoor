@@ -11,70 +11,102 @@ type LapCardProps = {
   formatTime: (seconds: number) => string
   formatDistance: (meters: number) => string
   formatPace: (secondsPerKm: number) => string
+  heartrateData?: number[]
 }
 
-function HeartRateBar({
-  avgHR,
-  maxHR,
-  minHR,
-  globalMaxHR,
-}: {
-  avgHR?: number
-  maxHR?: number
-  minHR: number
-  globalMaxHR: number
-}) {
-  if (!avgHR) return null
+function HeartRateEKG({ data, minHR, maxHR }: { data: number[]; minHR: number; maxHR: number }) {
+  if (!data || data.length === 0) return null
 
-  const range = globalMaxHR - minHR
-  const avgPosition = range > 0 ? ((avgHR - minHR) / range) * 100 : 50
-  const maxPosition = maxHR && range > 0 ? ((maxHR - minHR) / range) * 100 : avgPosition
+  const width = 100
+  const height = 24
+  const range = maxHR - minHR || 1
 
-  const getColor = (position: number) => {
-    if (position < 30) return "bg-green-400"
-    if (position < 50) return "bg-yellow-400"
-    if (position < 70) return "bg-orange-400"
-    if (position < 85) return "bg-red-400"
-    return "bg-red-600"
+  // Downsample to max 60 points for smooth rendering
+  const maxPoints = 60
+  const step = Math.max(1, Math.floor(data.length / maxPoints))
+  const sampledData = data.filter((_, i) => i % step === 0)
+
+  // Create SVG path for EKG-style line
+  const points = sampledData.map((hr, i) => {
+    const x = (i / (sampledData.length - 1)) * width
+    const y = height - ((hr - minHR) / range) * height
+    return { x, y }
+  })
+
+  // Create path with sharp peaks (EKG style)
+  let path = `M ${points[0]?.x ?? 0} ${points[0]?.y ?? height / 2}`
+  for (let i = 1; i < points.length; i++) {
+    path += ` L ${points[i].x} ${points[i].y}`
   }
+
+  // Calculate average for display
+  const avgHR = Math.round(data.reduce((a, b) => a + b, 0) / data.length)
+  const peakHR = Math.max(...data)
 
   return (
     <div className="mt-2 w-full">
-      <div className="flex items-center gap-2 mb-1">
-        <Heart className="h-3 w-3 text-red-400" />
-        <span className="text-xs text-muted-foreground">
-          {avgHR} {maxHR && maxHR !== avgHR && <span className="text-red-400">(maks {maxHR})</span>}
-        </span>
+      <div className="flex items-center justify-between mb-1">
+        <div className="flex items-center gap-1.5">
+          <Heart className="h-3 w-3 text-red-400" />
+          <span className="text-xs text-muted-foreground font-mono">{avgHR}</span>
+          {peakHR !== avgHR && <span className="text-xs text-red-400 font-mono">(↑{peakHR})</span>}
+        </div>
       </div>
-      <div className="relative h-1.5 w-full rounded-full bg-muted/50 overflow-hidden">
-        <div
-          className="absolute inset-y-0 left-0 rounded-full opacity-30"
-          style={{
-            width: `${maxPosition}%`,
-            background: "linear-gradient(to right, #4ade80, #facc15, #f97316, #ef4444, #dc2626)",
-          }}
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-6" preserveAspectRatio="none">
+        {/* Background grid lines */}
+        <line
+          x1="0"
+          y1={height * 0.25}
+          x2={width}
+          y2={height * 0.25}
+          stroke="currentColor"
+          strokeOpacity="0.1"
+          strokeWidth="0.5"
         />
-        <div
-          className={`absolute inset-y-0 rounded-full ${getColor(avgPosition)}`}
-          style={{
-            left: "0%",
-            width: `${avgPosition}%`,
-          }}
+        <line
+          x1="0"
+          y1={height * 0.5}
+          x2={width}
+          y2={height * 0.5}
+          stroke="currentColor"
+          strokeOpacity="0.1"
+          strokeWidth="0.5"
         />
-        {maxHR && maxHR !== avgHR && (
-          <div
-            className="absolute inset-y-0 w-0.5 bg-red-500"
-            style={{
-              left: `${maxPosition}%`,
-            }}
-          />
-        )}
-      </div>
+        <line
+          x1="0"
+          y1={height * 0.75}
+          x2={width}
+          y2={height * 0.75}
+          stroke="currentColor"
+          strokeOpacity="0.1"
+          strokeWidth="0.5"
+        />
+
+        {/* EKG line */}
+        <path
+          d={path}
+          fill="none"
+          stroke="#ef4444"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
     </div>
   )
 }
 
-export function LapCard({ lap, lapNumber, minHR, maxHR, formatTime, formatDistance, formatPace }: LapCardProps) {
+export function LapCard({
+  lap,
+  lapNumber,
+  minHR,
+  maxHR,
+  formatTime,
+  formatDistance,
+  formatPace,
+  heartrateData,
+}: LapCardProps) {
   const isWorkLap = !lap.isWarmup && !lap.isPause && !lap.isCooldown
 
   const bgClass = lap.isWarmup
@@ -143,9 +175,8 @@ export function LapCard({ lap, lapNumber, minHR, maxHR, formatTime, formatDistan
           </div>
         )}
       </div>
-      {/* Heart rate bar */}
-      {lap.avgHeartRate && !lap.isPause && (
-        <HeartRateBar avgHR={lap.avgHeartRate} maxHR={lap.maxHeartRate} minHR={minHR} globalMaxHR={maxHR} />
+      {heartrateData && heartrateData.length > 0 && !lap.isPause && (
+        <HeartRateEKG data={heartrateData} minHR={minHR} maxHR={maxHR} />
       )}
     </div>
   )
@@ -175,11 +206,7 @@ export function GroupSummaryCard({
   lapCount,
   avgPacePerKm,
   avgSpeedKmh,
-  avgHeartRate,
-  maxHeartRate,
   hasEstimates,
-  minHR,
-  maxHR,
   formatTime,
   formatDistance,
   formatPace,
@@ -206,8 +233,6 @@ export function GroupSummaryCard({
           <div className="text-xs text-muted-foreground">{avgSpeedKmh.toFixed(1)} km/t</div>
         </div>
       </div>
-      {/* Heart rate bar for group */}
-      {avgHeartRate && <HeartRateBar avgHR={avgHeartRate} maxHR={maxHeartRate} minHR={minHR} globalMaxHR={maxHR} />}
     </div>
   )
 }
