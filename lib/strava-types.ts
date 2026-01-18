@@ -1,5 +1,6 @@
 import type { AnalyzedLap } from "./bislett-laps-analyzer"
 
+/** Strava activity from API */
 export type StravaActivity = {
   id: number
   name: string
