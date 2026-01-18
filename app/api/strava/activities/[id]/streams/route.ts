@@ -21,6 +21,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     )
 
     if (!response.ok) {
+      const errorText = await response.text()
+      console.error("[v0] Strava streams API error:", {
+        status: response.status,
+        statusText: response.statusText,
+        body: errorText,
+        activityId: id
+      })
+      
       if (response.status === 401) {
         return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
       }
@@ -28,7 +36,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (response.status === 404) {
         return NextResponse.json({ heartrate: null, time: null })
       }
-      throw new Error("Kunne ikke hente streams")
+      return NextResponse.json({ 
+        error: `Strava API feil: ${response.status} - ${errorText}` 
+      }, { status: response.status })
     }
 
     const data = await response.json()
@@ -59,7 +69,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     return NextResponse.json({ heartrate, time })
   } catch (error) {
-    console.error("Strava streams error:", error)
-    return NextResponse.json({ error: "Kunne ikke hente streams" }, { status: 500 })
+    console.error("[v0] Strava streams catch error:", {
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined
+    })
+    return NextResponse.json({ 
+      error: `Server feil: ${error instanceof Error ? error.message : String(error)}` 
+    }, { status: 500 })
   }
 }
