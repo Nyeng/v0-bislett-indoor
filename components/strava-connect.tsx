@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import { RefreshCw, Calendar, ExternalLink, ChevronDown, ChevronUp, Hash } from "lucide-react"
+import { RefreshCw, Calendar, ExternalLink, ChevronDown, ChevronUp } from "lucide-react"
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard, GroupSummaryCard } from "@/components/lap-card"
+// HR data is now sliced using start_index/end_index from laps directly
 
 const ACTIVITIES_CACHE_KEY = "bislett_strava_activities"
 const ACTIVITIES_CACHE_TIMESTAMP_KEY = "bislett_strava_activities_timestamp"
@@ -140,17 +141,15 @@ type HeartRateStream = {
   time: number[] | null
 }
 
-function getHRDataForLap(stream: HeartRateStream | undefined, lapStartTime: number, lapEndTime: number): number[] {
-  if (!stream?.heartrate || !stream?.time) return []
+function getHRDataForLap(
+  stream: HeartRateStream | undefined,
+  startIndex: number,
+  endIndex: number,
+): number[] {
+  if (!stream?.heartrate) return []
 
-  const result: number[] = []
-  for (let i = 0; i < stream.time.length; i++) {
-    const t = stream.time[i]
-    if (t >= lapStartTime && t < lapEndTime) {
-      result.push(stream.heartrate[i])
-    }
-  }
-  return result
+  // Use start_index and end_index from laps to slice heartrate data directly
+  return stream.heartrate.slice(startIndex, endIndex + 1).filter((hr) => hr !== null) as number[]
 }
 
 export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
@@ -562,20 +561,6 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     return { minHR, maxHR }
   }
 
-  const getLapTimeRanges = (activityId: number): Map<number, { start: number; end: number }> => {
-    const ranges = new Map<number, { start: number; end: number }>()
-    const rawLaps = rawActivityLaps[activityId]
-    if (!rawLaps) return ranges
-
-    let cumulative = 0
-    for (const lap of rawLaps) {
-      const start = cumulative
-      cumulative += lap.original.moving_time
-      ranges.set(lap.original.id, { start, end: cumulative })
-    }
-    return ranges
-  }
-
   if (!isConnected) {
     return (
       <div className="mb-6 rounded-2xl border border-border bg-card p-6">
@@ -591,21 +576,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
               Importer aktiviteter direkte fra Strava for å beregne pace fra Bislett-økter
             </p>
           </div>
-          <div className="w-full rounded-xl bg-amber-500/10 border border-amber-500/30 p-4">
-            <div className="flex items-start gap-3">
-              <span className="text-2xl">#</span>
-              <div className="text-left">
-                <p className="font-semibold text-amber-600 dark:text-amber-400">Viktig: Merk aktiviteten din</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  For at økten skal vises her, må du legge til{" "}
-                  <code className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-amber-600 dark:text-amber-400">
-                    #bi200
-                  </code>{" "}
-                  i <strong>aktivitetsnavnet</strong> på Strava (f.eks. &quot;Intervaller #bi200&quot;).
-                </p>
-              </div>
-            </div>
-          </div>
+
           {error && <p className="text-sm text-destructive">{error}</p>}
           <Button
             onClick={connectToStrava}
@@ -747,7 +718,6 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
                       {(() => {
                         let lapCounter = 0
                         const stream = activityStreams[activity.id]
-                        const lapTimeRanges = getLapTimeRanges(activity.id)
                         const { minHR, maxHR } = getHRRange(activityLaps[activity.id])
 
                         return activityLaps[activity.id].map((item, index) => {
@@ -758,10 +728,11 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
                             return (
                               <div key={`group-${index}`} className="space-y-1">
                                 {item.laps.map((lap, lapIndex) => {
-                                  const timeRange = lapTimeRanges.get(lap.original.id)
-                                  const hrData = timeRange
-                                    ? getHRDataForLap(stream, timeRange.start, timeRange.end)
-                                    : []
+                                  const hrData = getHRDataForLap(
+                                    stream,
+                                    lap.original.start_index,
+                                    lap.original.end_index
+                                  )
 
                                   return (
                                     <LapCard
@@ -798,8 +769,11 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
                               lapCounter++
                             }
 
-                            const timeRange = lapTimeRanges.get(item.original.id)
-                            const hrData = timeRange ? getHRDataForLap(stream, timeRange.start, timeRange.end) : []
+                            const hrData = getHRDataForLap(
+                              stream,
+                              item.original.start_index,
+                              item.original.end_index
+                            )
 
                             return (
                               <LapCard
@@ -824,13 +798,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
             </div>
           ))}
 
-          <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <Hash className="h-3 w-3" />
-            <span>
-              Husk å tagge nye Bislett-økter med <span className="font-mono text-amber-500">#bi200</span> i navnet eller
-              beskrivelsen
-            </span>
-          </div>
+
         </div>
       )}
     </div>

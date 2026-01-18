@@ -17,6 +17,8 @@ export type StravaLap = {
   original_distance?: number
   average_heartrate?: number
   max_heartrate?: number
+  start_index: number
+  end_index: number
 }
 
 export type AnalyzedLap = {
