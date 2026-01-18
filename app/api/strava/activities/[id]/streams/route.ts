@@ -10,9 +10,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   try {
-    // Use resolution=all and series_type=time to ensure indices align with laps
+    // Use resolution=high and series_type=time
+    const url = `https://www.strava.com/api/v3/activities/${id}/streams?keys=heartrate,time&key_by_type=true&resolution=high&series_type=time`
+    console.log("[v0] Fetching Strava streams:", url)
+    
     const response = await fetch(
-      `https://www.strava.com/api/v3/activities/${id}/streams?keys=heartrate,time&key_by_type=true&resolution=all&series_type=time`,
+      url,
       {
         headers: {
           Authorization: `Bearer ${token}`,
