@@ -1,5 +1,13 @@
-// Unit tests for Bislett laps analyzer
-// Run with: npx vitest lib/bislett-laps-analyzer.test.ts
+/**
+ * Unit tests for Bislett Laps Analyzer
+ * Run with: npx vitest lib/bislett-laps-analyzer.test.ts
+ * 
+ * Tests cover:
+ * - Warmup/pause/cooldown detection
+ * - Round estimation with time-based analysis
+ * - Baseline calculation for single-round times
+ * - Full lap analysis with grouped results
+ */
 
 import { describe, it, expect } from "vitest"
 import {
@@ -10,29 +18,29 @@ import {
   isCooldownLap,
   isWarmupLap,
   getWorkLapsForBaseline,
-  ROUND_DISTANCE,
+  CONFIG,
   type StravaLap,
 } from "./bislett-laps-analyzer"
+import { MOCK_STRAVA_LAPS } from "./mock-strava-data"
 
-// Test data from real Strava activity
-const testLaps: StravaLap[] = [
-  { id: 1, name: "Lap 1", elapsed_time: 820, moving_time: 809, distance: 2039.4, average_speed: 2.52, lap_index: 1, start_index: 0, end_index: 79 },
-  { id: 2, name: "Lap 2", elapsed_time: 123, moving_time: 123, distance: 434.9, average_speed: 3.54, lap_index: 2, start_index: 80, end_index: 91 },
-  { id: 3, name: "Lap 3", elapsed_time: 123, moving_time: 123, distance: 474.2, average_speed: 3.86, lap_index: 3, start_index: 92, end_index: 103 },
-  { id: 4, name: "Lap 4", elapsed_time: 247, moving_time: 247, distance: 914.9, average_speed: 3.7, lap_index: 4, start_index: 104, end_index: 127 }, // Forgot to lap - 2 rounds
-  { id: 5, name: "Lap 5", elapsed_time: 123, moving_time: 122, distance: 471.4, average_speed: 3.86, lap_index: 5, start_index: 128, end_index: 139 },
-  { id: 6, name: "Lap 6", elapsed_time: 123, moving_time: 123, distance: 462.1, average_speed: 3.76, lap_index: 6, start_index: 140, end_index: 151 },
-  { id: 7, name: "Lap 7", elapsed_time: 121, moving_time: 121, distance: 416.9, average_speed: 3.45, lap_index: 7, start_index: 152, end_index: 163 },
-  { id: 8, name: "Lap 8", elapsed_time: 147, moving_time: 109, distance: 78.7, average_speed: 0.72, lap_index: 8, start_index: 164, end_index: 174 }, // Pause
-  { id: 9, name: "Lap 9", elapsed_time: 228, moving_time: 228, distance: 960.9, average_speed: 4.21, lap_index: 9, start_index: 175, end_index: 197 }, // 2 rounds
-  { id: 10, name: "Lap 10", elapsed_time: 114, moving_time: 73, distance: 46.2, average_speed: 0.63, lap_index: 10, start_index: 198, end_index: 204 }, // Pause
-  { id: 11, name: "Lap 11", elapsed_time: 234, moving_time: 234, distance: 925.0, average_speed: 3.95, lap_index: 11, start_index: 205, end_index: 227 }, // 2 rounds
-  { id: 12, name: "Lap 12", elapsed_time: 105, moving_time: 78, distance: 32.1, average_speed: 0.41, lap_index: 12, start_index: 228, end_index: 235 }, // Pause
-  { id: 13, name: "Lap 13", elapsed_time: 232, moving_time: 232, distance: 917.7, average_speed: 3.96, lap_index: 13, start_index: 236, end_index: 258 }, // 2 rounds
-  { id: 14, name: "Lap 14", elapsed_time: 103, moving_time: 91, distance: 59.3, average_speed: 0.65, lap_index: 14, start_index: 259, end_index: 267 }, // Pause
-  { id: 15, name: "Lap 15", elapsed_time: 225, moving_time: 225, distance: 881.3, average_speed: 3.92, lap_index: 15, start_index: 268, end_index: 289 }, // 2 rounds
-  { id: 16, name: "Lap 16", elapsed_time: 235, moving_time: 231, distance: 563.1, average_speed: 2.44, lap_index: 16, start_index: 290, end_index: 312 }, // Cooldown
-]
+// Use real mock data from Strava API response
+const testLaps = MOCK_STRAVA_LAPS
+
+// Helper to create a test lap with minimal required fields
+function createTestLap(overrides: Partial<StravaLap>): StravaLap {
+  return {
+    id: 1,
+    name: "Test Lap",
+    elapsed_time: 120,
+    moving_time: 120,
+    distance: 546.5,
+    average_speed: 4.0,
+    lap_index: 1,
+    start_index: 0,
+    end_index: 10,
+    ...overrides,
+  }
+}
 
 describe("isPauseLap", () => {
   it("should detect pause when average_speed is below threshold", () => {
@@ -175,11 +183,11 @@ describe("analyzeLaps", () => {
     const analyzed = analyzeLaps(testLaps)
 
     // Single round = 546.5m
-    expect(analyzed[1].bislett_distance).toBe(ROUND_DISTANCE)
+    expect(analyzed[1].bislett_distance).toBe(CONFIG.ROUND_DISTANCE)
 
     // Double round = 1093m
-    expect(analyzed[3].bislett_distance).toBe(ROUND_DISTANCE * 2)
-    expect(analyzed[8].bislett_distance).toBe(ROUND_DISTANCE * 2)
+    expect(analyzed[3].bislett_distance).toBe(CONFIG.ROUND_DISTANCE * 2)
+    expect(analyzed[8].bislett_distance).toBe(CONFIG.ROUND_DISTANCE * 2)
   })
 
   it("should set bislett_distance to 0 for warmup, pause, cooldown", () => {
@@ -188,5 +196,75 @@ describe("analyzeLaps", () => {
     expect(analyzed[0].bislett_distance).toBe(0) // Warmup
     expect(analyzed[7].bislett_distance).toBe(0) // Pause
     expect(analyzed[15].bislett_distance).toBe(0) // Cooldown
+  })
+
+  it("should handle empty laps array", () => {
+    const analyzed = analyzeLaps([])
+    expect(analyzed).toEqual([])
+  })
+
+  it("should preserve heartrate data", () => {
+    const analyzed = analyzeLaps(testLaps)
+    
+    // Check that heartrate is preserved from source laps
+    expect(analyzed[0].avgHeartRate).toBe(testLaps[0].average_heartrate)
+    expect(analyzed[0].maxHeartRate).toBe(testLaps[0].max_heartrate)
+  })
+
+  it("should calculate valid pace and speed for work laps", () => {
+    const analyzed = analyzeLaps(testLaps)
+    
+    // Work lap should have positive pace and speed
+    const workLap = analyzed[1] // Lap 2 is a work lap
+    expect(workLap.pacePerKm).toBeGreaterThan(0)
+    expect(workLap.speedKmh).toBeGreaterThan(0)
+    expect(workLap.pacePerKm).toBeLessThan(600) // Less than 10 min/km
+    expect(workLap.speedKmh).toBeGreaterThan(5) // More than 5 km/h
+  })
+})
+
+describe("createTestLap helper", () => {
+  it("should create a lap with default values", () => {
+    const lap = createTestLap({})
+    expect(lap.id).toBe(1)
+    expect(lap.moving_time).toBe(120)
+    expect(lap.distance).toBe(546.5)
+  })
+
+  it("should override default values", () => {
+    const lap = createTestLap({ moving_time: 240, average_speed: 2.0 })
+    expect(lap.moving_time).toBe(240)
+    expect(lap.average_speed).toBe(2.0)
+  })
+})
+
+describe("edge cases", () => {
+  it("should handle session with only warmup", () => {
+    const warmupOnly = [createTestLap({ 
+      moving_time: 600, 
+      average_speed: 2.5,
+      lap_index: 1 
+    })]
+    const analyzed = analyzeLaps(warmupOnly)
+    expect(analyzed[0].isWarmup).toBe(true)
+  })
+
+  it("should handle session without warmup", () => {
+    const noWarmup = [
+      createTestLap({ id: 1, moving_time: 120, average_speed: 4.0, lap_index: 1 }),
+      createTestLap({ id: 2, moving_time: 120, average_speed: 4.0, lap_index: 2 }),
+    ]
+    const analyzed = analyzeLaps(noWarmup)
+    expect(analyzed[0].isWarmup).toBe(false)
+    expect(analyzed[0].estimatedRounds).toBe(1)
+  })
+
+  it("should handle all pauses", () => {
+    const allPauses = [
+      createTestLap({ id: 1, average_speed: 0.5, lap_index: 1 }),
+      createTestLap({ id: 2, average_speed: 0.3, lap_index: 2 }),
+    ]
+    const analyzed = analyzeLaps(allPauses)
+    expect(analyzed.every(l => l.isPause)).toBe(true)
   })
 })

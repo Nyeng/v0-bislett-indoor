@@ -10,12 +10,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   try {
-    // Use resolution=high and series_type=time
-    const url = `https://www.strava.com/api/v3/activities/${id}/streams?keys=heartrate,time&key_by_type=true&resolution=high&series_type=time`
-    console.log("[v0] Fetching Strava streams:", url)
-    
     const response = await fetch(
-      url,
+      `https://www.strava.com/api/v3/activities/${id}/streams?keys=heartrate,time&key_by_type=true&resolution=high&series_type=time`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -24,30 +20,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     )
 
     if (!response.ok) {
-      const errorText = await response.text()
-      console.error("[v0] Strava streams API error:", {
-        status: response.status,
-        statusText: response.statusText,
-        body: errorText,
-        activityId: id
-      })
-      
       if (response.status === 401) {
         return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
       }
-      // Noen aktiviteter har ikke heartrate data
       if (response.status === 404) {
         return NextResponse.json({ heartrate: null, time: null })
       }
-      return NextResponse.json({ 
-        error: `Strava API feil: ${response.status} - ${errorText}` 
-      }, { status: response.status })
+      return NextResponse.json({ error: "Kunne ikke hente streams" }, { status: response.status })
     }
 
     const data = await response.json()
-
-    // Log full response for debugging
-    console.log("[v0] Strava streams raw response:", JSON.stringify(data, null, 2))
 
     // Handle both array format and keyed format from Strava API
     let heartrate: number[] | null = null
@@ -68,16 +50,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       time = data.time?.data || null
     }
 
-    console.log("[v0] Streams parsed - heartrate points:", heartrate?.length, "time points:", time?.length)
-
     return NextResponse.json({ heartrate, time })
   } catch (error) {
-    console.error("[v0] Strava streams catch error:", {
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined
-    })
-    return NextResponse.json({ 
-      error: `Server feil: ${error instanceof Error ? error.message : String(error)}` 
-    }, { status: 500 })
+    console.error("Strava streams error:", error)
+    return NextResponse.json({ error: "Kunne ikke hente streams" }, { status: 500 })
   }
 }

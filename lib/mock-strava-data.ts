@@ -1,134 +1,82 @@
 import type { StravaLap } from "./bislett-laps-analyzer"
 
-export const MOCK_STRAVA_LAPS: StravaLap[] = [
-  { id: 60948477706, name: "Lap 1", elapsed_time: 809, moving_time: 707, distance: 1784.68, average_speed: 2.52, lap_index: 1, original_distance: 1784.68, start_index: 0, end_index: 79 },
-  { id: 60948477723, name: "Lap 2", elapsed_time: 123, moving_time: 123, distance: 437.12, average_speed: 3.55, lap_index: 2, original_distance: 437.12, start_index: 80, end_index: 91 },
-  { id: 60948477750, name: "Lap 3", elapsed_time: 123, moving_time: 123, distance: 452.54, average_speed: 3.68, lap_index: 3, original_distance: 452.54, start_index: 92, end_index: 103 },
-  { id: 60948477775, name: "Lap 4", elapsed_time: 247, moving_time: 247, distance: 913.43, average_speed: 3.7, lap_index: 4, original_distance: 913.43, start_index: 104, end_index: 127 },
-  { id: 60948477806, name: "Lap 5", elapsed_time: 122, moving_time: 122, distance: 458.31, average_speed: 3.76, lap_index: 5, original_distance: 458.31, start_index: 128, end_index: 139 },
-  { id: 60948477835, name: "Lap 6", elapsed_time: 123, moving_time: 123, distance: 469.78, average_speed: 3.82, lap_index: 6, original_distance: 469.78, start_index: 140, end_index: 151 },
-  { id: 60948477864, name: "Lap 7", elapsed_time: 121, moving_time: 121, distance: 458.13, average_speed: 3.79, lap_index: 7, original_distance: 458.13, start_index: 152, end_index: 163 },
-  { id: 60948477898, name: "Lap 8", elapsed_time: 109, moving_time: 109, distance: 78.51, average_speed: 0.72, lap_index: 8, original_distance: 78.51, start_index: 164, end_index: 174 },
-  { id: 60948477932, name: "Lap 9", elapsed_time: 228, moving_time: 228, distance: 924.8, average_speed: 4.06, lap_index: 9, original_distance: 924.8, start_index: 175, end_index: 197 },
-  { id: 60948477965, name: "Lap 10", elapsed_time: 73, moving_time: 73, distance: 45.72, average_speed: 0.63, lap_index: 10, original_distance: 45.72, start_index: 198, end_index: 204 },
-  { id: 60948477994, name: "Lap 11", elapsed_time: 234, moving_time: 234, distance: 907.05, average_speed: 3.88, lap_index: 11, original_distance: 907.05, start_index: 205, end_index: 227 },
-  { id: 60948478019, name: "Lap 12", elapsed_time: 78, moving_time: 78, distance: 32.26, average_speed: 0.41, lap_index: 12, original_distance: 32.26, start_index: 228, end_index: 235 },
-  { id: 60948478040, name: "Lap 13", elapsed_time: 232, moving_time: 232, distance: 913.94, average_speed: 3.94, lap_index: 13, original_distance: 913.94, start_index: 236, end_index: 258 },
-  { id: 60948478066, name: "Lap 14", elapsed_time: 91, moving_time: 91, distance: 59.37, average_speed: 0.65, lap_index: 14, original_distance: 59.37, start_index: 259, end_index: 267 },
-  { id: 60948478100, name: "Lap 15", elapsed_time: 225, moving_time: 225, distance: 943.29, average_speed: 4.19, lap_index: 15, original_distance: 943.29, start_index: 268, end_index: 289 },
-  { id: 60948478135, name: "Lap 16", elapsed_time: 231, moving_time: 231, distance: 564.41, average_speed: 2.44, lap_index: 16, original_distance: 564.41, start_index: 290, end_index: 312 },
-]
-
+// Mock Strava Activity
 export const MOCK_STRAVA_ACTIVITY = {
   id: 17078661778,
-  name: "Bislett Intervaller (Test)",
+  name: "8 runder + 4 x 2 runder #bi200",
   type: "Run",
-  sport_type: "IndoorRun",
-  distance: 9443.48,
-  moving_time: 3169,
-  elapsed_time: 3169,
+  sport_type: "Run",
+  start_date: "2026-01-17T09:00:01Z",
   start_date_local: "2026-01-17T10:00:01Z",
-  average_speed: 2.98,
+  distance: 9443.44,
+  moving_time: 3069,
+  elapsed_time: 3174,
+  average_speed: 3.08,
+  max_speed: 4.843,
+  average_heartrate: 171.1,
+  max_heartrate: 190,
 }
 
-// Generate realistic heartrate data for mock testing
-function generateMockHeartrate(): { heartrate: number[]; time: number[] } {
+// Mock Strava Laps - Real data with correct start_index/end_index from Strava API
+export const MOCK_STRAVA_LAPS: StravaLap[] = [
+  { id: 60948477706, name: "Lap 1", elapsed_time: 809, moving_time: 707, distance: 1784.68, average_speed: 2.52, lap_index: 1, start_index: 0, end_index: 133, average_heartrate: 147, max_heartrate: 165 },
+  { id: 60948477723, name: "Lap 2", elapsed_time: 123, moving_time: 123, distance: 437.12, average_speed: 3.55, lap_index: 2, start_index: 134, end_index: 163, average_heartrate: 166.3, max_heartrate: 176 },
+  { id: 60948477750, name: "Lap 3", elapsed_time: 123, moving_time: 123, distance: 452.54, average_speed: 3.68, lap_index: 3, start_index: 164, end_index: 188, average_heartrate: 175.3, max_heartrate: 179 },
+  { id: 60948477775, name: "Lap 4", elapsed_time: 247, moving_time: 247, distance: 913.43, average_speed: 3.7, lap_index: 4, start_index: 189, end_index: 238, average_heartrate: 179.9, max_heartrate: 184 },
+  { id: 60948477806, name: "Lap 5", elapsed_time: 122, moving_time: 122, distance: 458.31, average_speed: 3.76, lap_index: 5, start_index: 239, end_index: 265, average_heartrate: 182.9, max_heartrate: 187 },
+  { id: 60948477835, name: "Lap 6", elapsed_time: 123, moving_time: 123, distance: 469.78, average_speed: 3.82, lap_index: 6, start_index: 266, end_index: 292, average_heartrate: 182.5, max_heartrate: 185 },
+  { id: 60948477864, name: "Lap 7", elapsed_time: 121, moving_time: 121, distance: 458.13, average_speed: 3.79, lap_index: 7, start_index: 293, end_index: 320, average_heartrate: 184.7, max_heartrate: 188 },
+  { id: 60948477898, name: "Lap 8", elapsed_time: 109, moving_time: 109, distance: 78.51, average_speed: 0.72, lap_index: 8, start_index: 321, end_index: 344, average_heartrate: 156.2, max_heartrate: 185 },
+  { id: 60948477932, name: "Lap 9", elapsed_time: 228, moving_time: 228, distance: 924.8, average_speed: 4.06, lap_index: 9, start_index: 345, end_index: 399, average_heartrate: 182.6, max_heartrate: 190 },
+  { id: 60948477965, name: "Lap 10", elapsed_time: 73, moving_time: 73, distance: 45.72, average_speed: 0.63, lap_index: 10, start_index: 400, end_index: 415, average_heartrate: 167.7, max_heartrate: 187 },
+  { id: 60948477994, name: "Lap 11", elapsed_time: 234, moving_time: 234, distance: 907.05, average_speed: 3.88, lap_index: 11, start_index: 416, end_index: 464, average_heartrate: 181.3, max_heartrate: 189 },
+  { id: 60948478019, name: "Lap 12", elapsed_time: 78, moving_time: 78, distance: 32.26, average_speed: 0.41, lap_index: 12, start_index: 465, end_index: 479, average_heartrate: 167.7, max_heartrate: 187 },
+  { id: 60948478040, name: "Lap 13", elapsed_time: 232, moving_time: 232, distance: 913.94, average_speed: 3.94, lap_index: 13, start_index: 480, end_index: 531, average_heartrate: 182.4, max_heartrate: 189 },
+  { id: 60948478066, name: "Lap 14", elapsed_time: 91, moving_time: 91, distance: 59.37, average_speed: 0.65, lap_index: 14, start_index: 532, end_index: 548, average_heartrate: 164.1, max_heartrate: 186 },
+  { id: 60948478100, name: "Lap 15", elapsed_time: 225, moving_time: 225, distance: 943.29, average_speed: 4.19, lap_index: 15, start_index: 549, end_index: 603, average_heartrate: 182.5, max_heartrate: 190 },
+  { id: 60948478135, name: "Lap 16", elapsed_time: 231, moving_time: 231, distance: 564.41, average_speed: 2.44, lap_index: 16, start_index: 604, end_index: 647, average_heartrate: 164.7, max_heartrate: 188 },
+]
+
+// Generate mock heartrate stream based on lap data with realistic variation
+function generateMockHRStream(): { heartrate: number[]; time: number[] } {
   const heartrate: number[] = []
   const time: number[] = []
   let currentTime = 0
-  let currentHR = 100
-  
-  // Lap 1 - Warmup (0-809s) - gradual increase (indices 0-79)
-  for (let i = 0; i < 80; i++) {
-    currentHR = 100 + Math.floor(i * 0.7) + Math.floor(Math.random() * 5)
-    heartrate.push(Math.min(currentHR, 165))
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Laps 2-7 - Work intervals (~12 points each) - high HR (indices 80-163)
-  for (let lap = 0; lap < 6; lap++) {
-    for (let i = 0; i < 12; i++) {
-      currentHR = 170 + Math.floor(Math.random() * 15)
-      heartrate.push(currentHR)
+
+  for (const lap of MOCK_STRAVA_LAPS) {
+    const numPoints = lap.end_index - lap.start_index + 1
+    const avgHR = lap.average_heartrate || 150
+    const maxHR = lap.max_heartrate || 180
+    const minHR = Math.max(100, avgHR * 2 - maxHR) // Calculate min to balance around avg
+
+    for (let i = 0; i < numPoints; i++) {
+      const progress = i / numPoints
+      let hr: number
+
+      if (lap.average_speed < 1.0) {
+        // Pause: HR drops from high to low
+        hr = maxHR - (maxHR - minHR) * progress * 0.8
+      } else if (lap.average_speed < 2.5) {
+        // Warmup/cooldown: gradual change
+        hr = minHR + (avgHR - minHR) * progress + Math.random() * (maxHR - avgHR) * 0.5
+      } else {
+        // Work interval: oscillate around avg with peaks reaching maxHR
+        const wave = Math.sin(progress * Math.PI * 6)
+        const peakChance = Math.random()
+        if (peakChance > 0.85) {
+          hr = maxHR - Math.random() * 3 // Occasional spikes to max
+        } else {
+          hr = avgHR + wave * (maxHR - avgHR) * 0.6 + (Math.random() - 0.5) * 6
+        }
+      }
+
+      heartrate.push(Math.round(Math.min(maxHR, Math.max(minHR, hr))))
       time.push(currentTime)
-      currentTime += 10
+      currentTime += Math.round(lap.elapsed_time / numPoints)
     }
   }
-  
-  // Lap 8 - Pause (indices 164-174)
-  for (let i = 0; i < 11; i++) {
-    currentHR = 140 - i * 3 + Math.floor(Math.random() * 5)
-    heartrate.push(Math.max(currentHR, 120))
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 9 - Work (indices 175-197)
-  for (let i = 0; i < 23; i++) {
-    currentHR = 165 + Math.floor(Math.random() * 20)
-    heartrate.push(currentHR)
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 10 - Pause (indices 198-204)
-  for (let i = 0; i < 7; i++) {
-    currentHR = 145 - i * 3 + Math.floor(Math.random() * 5)
-    heartrate.push(Math.max(currentHR, 125))
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 11 - Work (indices 205-227)
-  for (let i = 0; i < 23; i++) {
-    currentHR = 170 + Math.floor(Math.random() * 18)
-    heartrate.push(currentHR)
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 12 - Pause (indices 228-235)
-  for (let i = 0; i < 8; i++) {
-    currentHR = 150 - i * 3 + Math.floor(Math.random() * 5)
-    heartrate.push(Math.max(currentHR, 130))
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 13 - Work (indices 236-258)
-  for (let i = 0; i < 23; i++) {
-    currentHR = 172 + Math.floor(Math.random() * 16)
-    heartrate.push(currentHR)
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 14 - Pause (indices 259-267)
-  for (let i = 0; i < 9; i++) {
-    currentHR = 155 - i * 3 + Math.floor(Math.random() * 5)
-    heartrate.push(Math.max(currentHR, 135))
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 15 - Work (indices 268-289)
-  for (let i = 0; i < 22; i++) {
-    currentHR = 175 + Math.floor(Math.random() * 15)
-    heartrate.push(Math.min(currentHR, 190))
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
-  // Lap 16 - Cooldown (indices 290-312)
-  for (let i = 0; i < 23; i++) {
-    currentHR = 165 - i * 2 + Math.floor(Math.random() * 5)
-    heartrate.push(Math.max(currentHR, 130))
-    time.push(currentTime)
-    currentTime += 10
-  }
-  
+
   return { heartrate, time }
 }
 
-export const MOCK_HEARTRATE_STREAM = generateMockHeartrate()
+export const MOCK_HEARTRATE_STREAM = generateMockHRStream()

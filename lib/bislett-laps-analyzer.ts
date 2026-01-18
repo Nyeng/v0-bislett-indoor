@@ -1,10 +1,40 @@
-// Bislett indoor track lap analyzer
-// Analyzes Strava laps and calculates pace based on Bislett track distance (546.5m per lap)
+/**
+ * Bislett Indoor Track Lap Analyzer
+ * 
+ * Analyzes Strava laps and calculates pace based on Bislett track distance (546.5m per round).
+ * 
+ * Features:
+ * - Automatic warmup detection (first lap > 6 min)
+ * - Pause detection (speed < 1.67 m/s = slower than 6:00 min/km)
+ * - Cooldown detection (last lap with moderate speed)
+ * - Smart round estimation using time-based analysis with GPS validation
+ * - Handles "forgotten laps" where multiple rounds are recorded as one lap
+ */
 
-export const ROUND_DISTANCE = 546.5 // meters per round at Bislett
-export const WARMUP_THRESHOLD = 360 // 6 minutes in seconds - laps longer than this are considered warmup
-export const PAUSE_SPEED_THRESHOLD = 1.67 // m/s - below this is considered a pause (>6:00 min/km)
-export const SLOW_PACE_THRESHOLD = 2.5 // m/s - below this is considered cooldown/slow (~6:40 min/km)
+// Configuration constants
+export const CONFIG = {
+  /** Meters per round at Bislett indoor track */
+  ROUND_DISTANCE: 546.5,
+  /** Seconds - laps longer than this are considered warmup */
+  WARMUP_THRESHOLD: 360,
+  /** m/s - below this is considered a pause (>6:00 min/km) */
+  PAUSE_SPEED_THRESHOLD: 1.67,
+  /** m/s - below this is considered cooldown/slow (~6:40 min/km) */
+  SLOW_PACE_THRESHOLD: 2.5,
+  /** Fallback baseline round time if no work laps found */
+  DEFAULT_BASELINE_TIME: 120,
+  /** Confidence thresholds for round estimation */
+  CONFIDENCE: {
+    HIGH_DEVIATION: 0.15,
+    MEDIUM_DEVIATION: 0.3,
+  },
+} as const
+
+// Backwards compatibility exports
+export const ROUND_DISTANCE = CONFIG.ROUND_DISTANCE
+export const WARMUP_THRESHOLD = CONFIG.WARMUP_THRESHOLD
+export const PAUSE_SPEED_THRESHOLD = CONFIG.PAUSE_SPEED_THRESHOLD
+export const SLOW_PACE_THRESHOLD = CONFIG.SLOW_PACE_THRESHOLD
 
 export type StravaLap = {
   id: number
@@ -49,8 +79,13 @@ export function isWarmupLap(lap: StravaLap, index: number): boolean {
   return index === 0 && lap.moving_time > WARMUP_THRESHOLD
 }
 
+/**
+ * Finds the baseline time for a single round by analyzing work lap times.
+ * Uses Q1 (25th percentile) to identify typical single-round times,
+ * which helps exclude "forgotten laps" (2+ rounds recorded as one).
+ */
 export function findBaselineRoundTime(workLaps: StravaLap[]): number {
-  if (workLaps.length === 0) return 120 // fallback 2 min
+  if (workLaps.length === 0) return CONFIG.DEFAULT_BASELINE_TIME
 
   const times = workLaps.map((l) => l.moving_time).sort((a, b) => a - b)
 
@@ -70,16 +105,21 @@ export function findBaselineRoundTime(workLaps: StravaLap[]): number {
   return q1Time
 }
 
-export function estimateRounds(
-  lap: StravaLap,
-  baseRoundTime: number,
-): { rounds: number; confidence: "high" | "medium" | "low" } {
+export type RoundEstimate = {
+  rounds: number
+  confidence: "high" | "medium" | "low"
+}
+
+/**
+ * Estimates the number of rounds in a lap based on time and GPS validation.
+ * Time-based estimation is primary, GPS is used for secondary validation.
+ */
+export function estimateRounds(lap: StravaLap, baseRoundTime: number): RoundEstimate {
   const timeRatio = lap.moving_time / baseRoundTime
   const roundedRounds = Math.max(1, Math.round(timeRatio))
 
   // GPS as secondary validation
-  const gpsRounds = Math.round(lap.distance / ROUND_DISTANCE)
-
+  const gpsRounds = Math.round(lap.distance / CONFIG.ROUND_DISTANCE)
   const deviation = Math.abs(timeRatio - roundedRounds)
 
   // High confidence if time-based and GPS agree AND deviation is small
@@ -88,11 +128,11 @@ export function estimateRounds(
   }
 
   // Otherwise base confidence on time deviation alone
-  if (deviation < 0.15) {
+  if (deviation < CONFIG.CONFIDENCE.HIGH_DEVIATION) {
     return { rounds: roundedRounds, confidence: "high" }
   }
 
-  if (deviation < 0.3) {
+  if (deviation < CONFIG.CONFIDENCE.MEDIUM_DEVIATION) {
     return { rounds: roundedRounds, confidence: "medium" }
   }
 
@@ -114,110 +154,107 @@ export function getWorkLapsForBaseline(laps: StravaLap[]): StravaLap[] {
     .map(({ lap }) => lap)
 }
 
+/** Helper to calculate pace and speed from GPS distance */
+function calculateGpsPaceAndSpeed(lap: StravaLap): { pacePerKm: number; speedKmh: number } {
+  const gpsDistance = lap.original_distance || lap.distance
+  const pacePerKm = lap.moving_time / (gpsDistance / 1000)
+  const speedKmh = (gpsDistance / lap.moving_time) * 3.6
+  return { pacePerKm, speedKmh }
+}
+
+/** Helper to calculate pace and speed from Bislett distance */
+function calculateBislettPaceAndSpeed(
+  movingTime: number,
+  bislettDistance: number,
+): { pacePerKm: number; speedKmh: number } {
+  const pacePerKm = movingTime / (bislettDistance / 1000)
+  const speedKmh = bislettDistance / 1000 / (movingTime / 3600)
+  return { pacePerKm, speedKmh }
+}
+
+/** Creates an analyzed lap with common fields */
+function createAnalyzedLap(
+  lap: StravaLap,
+  overrides: Partial<AnalyzedLap>,
+): AnalyzedLap {
+  return {
+    original: lap,
+    isWarmup: false,
+    isPause: false,
+    isCooldown: false,
+    estimatedRounds: 0,
+    pacePerKm: 0,
+    speedKmh: 0,
+    bislett_distance: 0,
+    avgHeartRate: lap.average_heartrate,
+    maxHeartRate: lap.max_heartrate,
+    ...overrides,
+  }
+}
+
+/**
+ * Main analysis function - takes raw Strava laps and returns analyzed laps
+ * with warmup/pause/cooldown detection and round estimation.
+ */
 export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
+  if (laps.length === 0) return []
+
   const workLapsForBaseline = getWorkLapsForBaseline(laps)
   const baseRoundTime = findBaselineRoundTime(workLapsForBaseline)
 
-  const analyzed: AnalyzedLap[] = []
-
-  for (let i = 0; i < laps.length; i++) {
-    const lap = laps[i]
-
+  return laps.map((lap, index) => {
     // Check for warmup (first lap > 6 min)
-    if (isWarmupLap(lap, i)) {
-      const gpsDistance = lap.original_distance || lap.distance
-      const pacePerKm = lap.moving_time / (gpsDistance / 1000)
-      const speedKmh = (gpsDistance / lap.moving_time) * 3.6
-
-      analyzed.push({
-        original: lap,
+    if (isWarmupLap(lap, index)) {
+      const { pacePerKm, speedKmh } = calculateGpsPaceAndSpeed(lap)
+      return createAnalyzedLap(lap, {
         isWarmup: true,
-        isPause: false,
-        isCooldown: false,
-        estimatedRounds: 0,
         pacePerKm,
         speedKmh,
-        bislett_distance: 0,
         note: "Oppvarming",
-        avgHeartRate: lap.average_heartrate,
-        maxHeartRate: lap.max_heartrate,
       })
-      continue
     }
 
     // Check for pause (very slow speed)
     if (isPauseLap(lap)) {
-      analyzed.push({
-        original: lap,
-        isWarmup: false,
+      return createAnalyzedLap(lap, {
         isPause: true,
-        isCooldown: false,
-        estimatedRounds: 0,
-        pacePerKm: 0,
-        speedKmh: 0,
-        bislett_distance: 0,
         note: "Pause",
-        avgHeartRate: lap.average_heartrate,
-        maxHeartRate: lap.max_heartrate,
       })
-      continue
     }
 
     // Check for cooldown (last lap, moderately slow)
-    if (isCooldownLap(lap, i, laps.length)) {
-      const gpsDistance = lap.original_distance || lap.distance
-      const pacePerKm = lap.moving_time / (gpsDistance / 1000)
-      const speedKmh = (gpsDistance / lap.moving_time) * 3.6
-
-      analyzed.push({
-        original: lap,
-        isWarmup: false,
-        isPause: false,
+    if (isCooldownLap(lap, index, laps.length)) {
+      const { pacePerKm, speedKmh } = calculateGpsPaceAndSpeed(lap)
+      return createAnalyzedLap(lap, {
         isCooldown: true,
-        estimatedRounds: 0,
         pacePerKm,
         speedKmh,
-        bislett_distance: 0,
         note: "Nedjogg",
-        avgHeartRate: lap.average_heartrate,
-        maxHeartRate: lap.max_heartrate,
       })
-      continue
     }
 
     // Work lap - estimate rounds and calculate pace
     const { rounds: estimatedRounds, confidence } = estimateRounds(lap, baseRoundTime)
-
-    const bislettDistance = estimatedRounds * ROUND_DISTANCE
-    const pacePerKm = lap.moving_time / (bislettDistance / 1000)
-    const speedKmh = (bislettDistance / lap.moving_time) * 3.6
+    const bislettDistance = estimatedRounds * CONFIG.ROUND_DISTANCE
+    const { pacePerKm, speedKmh } = calculateBislettPaceAndSpeed(lap.moving_time, bislettDistance)
 
     let note: string | undefined
     if (estimatedRounds > 1) {
-      if (confidence === "low") {
-        note = `~${estimatedRounds} runder (usikkert)`
-      } else if (confidence === "medium") {
-        note = `~${estimatedRounds} runder (estimert)`
-      } else {
-        note = `${estimatedRounds} runder`
-      }
+      note =
+        confidence === "low"
+          ? `~${estimatedRounds} runder (usikkert)`
+          : confidence === "medium"
+            ? `~${estimatedRounds} runder (estimert)`
+            : `${estimatedRounds} runder`
     }
 
-    analyzed.push({
-      original: lap,
-      isWarmup: false,
-      isPause: false,
-      isCooldown: false,
+    return createAnalyzedLap(lap, {
       estimatedRounds,
       pacePerKm,
       speedKmh,
       bislett_distance: bislettDistance,
       note,
       confidence,
-      avgHeartRate: lap.average_heartrate,
-      maxHeartRate: lap.max_heartrate,
     })
-  }
-
-  return analyzed
+  })
 }
