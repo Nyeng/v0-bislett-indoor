@@ -208,7 +208,7 @@ export function BislettCalculator() {
 
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
-      <div className="mx-auto max-w-lg">
+      <div className="mx-auto max-w-lg lg:max-w-2xl xl:max-w-3xl">
         {/* Header */}
         <div className="mb-8 text-center">
           <div className="mb-4 inline-flex items-center justify-center rounded-full bg-primary/10 p-3">

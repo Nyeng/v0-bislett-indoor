@@ -52,7 +52,7 @@ function HeartRateEKG({ data, minHR, maxHR }: { data: number[]; minHR: number; m
           {peakHR !== avgHR && <span className="text-xs text-red-400 font-mono">(↑{peakHR})</span>}
         </div>
       </div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-6" preserveAspectRatio="none">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-6 md:h-8 lg:h-10" preserveAspectRatio="none">
         {/* Background grid lines */}
         <line
           x1="0"
