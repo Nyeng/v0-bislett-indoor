@@ -11,6 +11,7 @@ type UseStravaAuthReturn = {
   connect: () => void
   disconnect: () => void
   getToken: () => string | null
+  refreshToken: () => Promise<string | null>
 }
 
 export function useStravaAuth(onConnected?: (token: string) => void): UseStravaAuthReturn {
@@ -23,12 +24,26 @@ export function useStravaAuth(onConnected?: (token: string) => void): UseStravaA
     return sessionStorage.getItem("strava_access_token")
   }, [])
 
-  const refreshAccessToken = useCallback(async (refreshToken: string) => {
+  const disconnect = useCallback(() => {
+    sessionStorage.removeItem("strava_access_token")
+    localStorage.removeItem("strava_refresh_token")
+    localStorage.removeItem("strava_expires_at")
+    clearActivitiesCache()
+    setIsConnected(false)
+  }, [])
+
+  const refreshAccessToken = useCallback(async (refreshTokenValue?: string): Promise<string | null> => {
+    const tokenToUse = refreshTokenValue || localStorage.getItem("strava_refresh_token")
+    if (!tokenToUse) {
+      disconnect()
+      return null
+    }
+
     try {
       const response = await fetch("/api/strava/refresh", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        body: JSON.stringify({ refresh_token: tokenToUse }),
       })
 
       if (!response.ok) {
@@ -45,18 +60,12 @@ export function useStravaAuth(onConnected?: (token: string) => void): UseStravaA
       }
       setIsConnected(true)
       onConnected?.(data.access_token)
+      return data.access_token
     } catch {
       disconnect()
+      return null
     }
-  }, [onConnected])
-
-  const disconnect = useCallback(() => {
-    sessionStorage.removeItem("strava_access_token")
-    localStorage.removeItem("strava_refresh_token")
-    localStorage.removeItem("strava_expires_at")
-    clearActivitiesCache()
-    setIsConnected(false)
-  }, [])
+  }, [onConnected, disconnect])
 
   const generateAuthUrl = useCallback(async () => {
     try {
@@ -162,5 +171,6 @@ export function useStravaAuth(onConnected?: (token: string) => void): UseStravaA
     connect,
     disconnect,
     getToken,
+    refreshToken: refreshAccessToken,
   }
 }

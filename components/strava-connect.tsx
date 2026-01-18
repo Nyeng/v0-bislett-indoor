@@ -48,7 +48,9 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   const [isLoadingSpecific, setIsLoadingSpecific] = useState(false)
   const [specificError, setSpecificError] = useState<string | null>(null)
 
-  const fetchActivities = useCallback(async (token: string, forceRefresh = false) => {
+  const { getToken, refreshToken } = useStravaAuth()
+
+  const fetchActivities = useCallback(async (token: string, forceRefresh = false, isRetry = false) => {
     if (!forceRefresh) {
       const cached = loadActivitiesFromCache()
       if (cached) {
@@ -65,6 +67,15 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       })
 
       const data = await response.json()
+
+      // Handle token expiry - try refresh once
+      if (response.status === 401 && !isRetry) {
+        const newToken = await refreshToken()
+        if (newToken) {
+          return fetchActivities(newToken, forceRefresh, true)
+        }
+        throw new Error("Sesjonen utløp. Vennligst koble til på nytt.")
+      }
 
       if (!response.ok) {
         throw new Error(data.error || "Kunne ikke hente aktiviteter")
@@ -83,7 +94,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     } finally {
       setIsLoadingActivities(false)
     }
-  }, [])
+  }, [refreshToken])
 
   const {
     isConnected,
@@ -92,7 +103,6 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     stravaAuthUrl,
     connect,
     disconnect: authDisconnect,
-    getToken,
   } = useStravaAuth(fetchActivities)
 
   const disconnect = useCallback(() => {
@@ -126,8 +136,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     }
   }, [loadMockData])
 
-  const fetchLaps = async (activityId: number) => {
-    const token = getToken()
+  const fetchLaps = async (activityId: number, isRetry = false) => {
+    let token = getToken()
     if (!token) return
 
     setLoadingLaps(activityId)
@@ -140,6 +150,15 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
           headers: { Authorization: `Bearer ${token}` },
         }),
       ])
+
+      // Handle token expiry - try refresh once
+      if (lapsResponse.status === 401 && !isRetry) {
+        const newToken = await refreshToken()
+        if (newToken) {
+          return fetchLaps(activityId, true)
+        }
+        throw new Error("Sesjonen utløp. Vennligst koble til på nytt.")
+      }
 
       if (!lapsResponse.ok) throw new Error("Kunne ikke hente laps")
 
@@ -174,8 +193,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     }
   }
 
-  const fetchSpecificActivity = async () => {
-    const token = getToken()
+  const fetchSpecificActivity = async (isRetry = false) => {
+    let token = getToken()
     if (!token) {
       setSpecificError("Ikke tilkoblet Strava")
       return
@@ -202,6 +221,16 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       })
 
       const data = await response.json()
+
+      // Handle token expiry - try refresh once
+      if (response.status === 401 && !isRetry) {
+        const newToken = await refreshToken()
+        if (newToken) {
+          return fetchSpecificActivity(true)
+        }
+        throw new Error("Sesjonen utløp. Vennligst koble til på nytt.")
+      }
+
       if (!response.ok) throw new Error(data.error || "Kunne ikke hente aktivitet")
 
       setActivities((prev) => [data, ...prev])
