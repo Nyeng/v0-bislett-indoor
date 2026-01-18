@@ -1,7 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
 
-const REQUIRED_HASHTAG = "#bi200"
-
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("Authorization")
   const token = authHeader?.replace("Bearer ", "")
@@ -11,7 +9,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const response = await fetch("https://www.strava.com/api/v3/athlete/activities?per_page=20", {
+    const response = await fetch("https://www.strava.com/api/v3/athlete/activities?per_page=15", {
       headers: {
         Authorization: `Bearer ${token}`,
       },

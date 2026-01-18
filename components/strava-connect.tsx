@@ -2,199 +2,112 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
-import { RefreshCw, Calendar, ExternalLink, ChevronDown, ChevronUp } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { RefreshCw, Calendar, ExternalLink, ChevronDown, ChevronUp, Plus } from "lucide-react"
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard, GroupSummaryCard } from "@/components/lap-card"
-// HR data is now sliced using start_index/end_index from laps directly
-
-const ACTIVITIES_CACHE_KEY = "bislett_strava_activities"
-const ACTIVITIES_CACHE_TIMESTAMP_KEY = "bislett_strava_activities_timestamp"
-const CACHE_DURATION_MS = 5 * 60 * 1000 // 5 minutes
-
-type StravaActivity = {
-  id: number
-  name: string
-  type: string
-  sport_type: string
-  distance: number
-  moving_time: number
-  elapsed_time: number
-  start_date_local: string
-  location_city?: string
-  average_speed: number
-  description?: string
-}
-
-type LapGroup = {
-  laps: AnalyzedLap[]
-  totalTime: number
-  totalDistance: number
-  totalRounds: number
-  avgPacePerKm: number
-  avgSpeedKmh: number
-  avgHeartRate?: number
-  maxHeartRate?: number
-}
-
-function groupConsecutiveWorkLaps(laps: AnalyzedLap[]): (AnalyzedLap | LapGroup)[] {
-  const result: (AnalyzedLap | LapGroup)[] = []
-  let currentGroup: AnalyzedLap[] = []
-
-  for (const lap of laps) {
-    const isWorkLap = !lap.isWarmup && !lap.isPause && !lap.isCooldown
-
-    if (isWorkLap) {
-      currentGroup.push(lap)
-    } else {
-      if (currentGroup.length > 0) {
-        if (currentGroup.length > 1) {
-          const totalTime = currentGroup.reduce((sum, l) => sum + l.original.moving_time, 0)
-          const totalDistance = currentGroup.reduce((sum, l) => sum + l.bislett_distance, 0)
-          const totalRounds = currentGroup.reduce((sum, l) => sum + l.estimatedRounds, 0)
-          const avgPacePerKm = totalTime / (totalDistance / 1000)
-          const avgSpeedKmh = totalDistance / 1000 / (totalTime / 3600)
-          const lapsWithHR = currentGroup.filter((l) => l.avgHeartRate)
-          const avgHeartRate =
-            lapsWithHR.length > 0
-              ? Math.round(lapsWithHR.reduce((sum, l) => sum + (l.avgHeartRate || 0), 0) / lapsWithHR.length)
-              : undefined
-          const maxHeartRate =
-            lapsWithHR.length > 0 ? Math.max(...lapsWithHR.map((l) => l.maxHeartRate || 0)) : undefined
-
-          result.push({
-            laps: currentGroup,
-            totalTime,
-            totalDistance,
-            totalRounds,
-            avgPacePerKm,
-            avgSpeedKmh,
-            avgHeartRate,
-            maxHeartRate,
-          })
-        } else {
-          result.push(currentGroup[0])
-        }
-        currentGroup = []
-      }
-      result.push(lap)
-    }
-  }
-
-  if (currentGroup.length > 0) {
-    if (currentGroup.length > 1) {
-      const totalTime = currentGroup.reduce((sum, l) => sum + l.original.moving_time, 0)
-      const totalDistance = currentGroup.reduce((sum, l) => sum + l.bislett_distance, 0)
-      const totalRounds = currentGroup.reduce((sum, l) => sum + l.estimatedRounds, 0)
-      const avgPacePerKm = totalTime / (totalDistance / 1000)
-      const avgSpeedKmh = totalDistance / 1000 / (totalTime / 3600)
-      const lapsWithHR = currentGroup.filter((l) => l.avgHeartRate)
-      const avgHeartRate =
-        lapsWithHR.length > 0
-          ? Math.round(lapsWithHR.reduce((sum, l) => sum + (l.avgHeartRate || 0), 0) / lapsWithHR.length)
-          : undefined
-      const maxHeartRate = lapsWithHR.length > 0 ? Math.max(...lapsWithHR.map((l) => l.maxHeartRate || 0)) : undefined
-
-      result.push({
-        laps: currentGroup,
-        totalTime,
-        totalDistance,
-        totalRounds,
-        avgPacePerKm,
-        avgSpeedKmh,
-        avgHeartRate,
-        maxHeartRate,
-      })
-    } else {
-      result.push(currentGroup[0])
-    }
-  }
-
-  return result
-}
-
-function isLapGroup(item: AnalyzedLap | LapGroup): item is LapGroup {
-  return "laps" in item && Array.isArray(item.laps)
-}
+import { useStravaAuth } from "@/hooks/use-strava-auth"
+import {
+  type StravaActivity,
+  type LapGroup,
+  type HeartRateStream,
+  type ImportedLapsData,
+  isLapGroup,
+} from "@/lib/strava-types"
+import {
+  groupConsecutiveWorkLaps,
+  getHRDataForLap,
+  getHRRange,
+  formatDate,
+  formatTime,
+  formatPace,
+  formatDistance,
+  loadActivitiesFromCache,
+  saveActivitiesToCache,
+  parseActivityId,
+} from "@/lib/strava-utils"
 
 type Props = {
-  onImportLaps: (laps: {
-    activityName: string
-    warmup?: { time: number; distance: number }
-    laps: Array<{
-      name: string
-      time: number
-      distance: number
-      estimatedRounds: number
-      pacePerKm: number
-      speedKmh: number
-      isEstimated: boolean
-      avgHeartRate?: number
-      maxHeartRate?: number
-    }>
-  }) => void
+  onImportLaps: (data: ImportedLapsData) => void
   onLoadMockData?: () => void
 }
 
-type HeartRateStream = {
-  heartrate: number[] | null
-  time: number[] | null
-}
-
-function getHRDataForLap(
-  stream: HeartRateStream | undefined,
-  startIndex: number,
-  endIndex: number,
-): number[] {
-  if (!stream?.heartrate) return []
-
-  // Use start_index and end_index from laps to slice heartrate data directly
-  return stream.heartrate.slice(startIndex, endIndex + 1).filter((hr) => hr !== null) as number[]
-}
-
 export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
-  const [isConnected, setIsConnected] = useState(false)
-  const [isLoading, setIsLoading] = useState(false)
   const [activities, setActivities] = useState<StravaActivity[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const [isLoadingActivities, setIsLoadingActivities] = useState(false)
+  const [activitiesError, setActivitiesError] = useState<string | null>(null)
   const [importedIds, setImportedIds] = useState<Set<number>>(new Set())
-  const [stravaAuthUrl, setStravaAuthUrl] = useState<string | null>(null)
   const [expandedActivity, setExpandedActivity] = useState<number | null>(null)
   const [activityLaps, setActivityLaps] = useState<Record<number, (AnalyzedLap | LapGroup)[]>>({})
+  const [rawActivityLaps, setRawActivityLaps] = useState<Record<number, AnalyzedLap[]>>({})
+  const [activityStreams, setActivityStreams] = useState<Record<number, HeartRateStream>>({})
   const [loadingLaps, setLoadingLaps] = useState<number | null>(null)
   const [isTestMode, setIsTestMode] = useState(false)
-  const [activityStreams, setActivityStreams] = useState<Record<number, HeartRateStream>>({})
-  const [rawActivityLaps, setRawActivityLaps] = useState<Record<number, AnalyzedLap[]>>({})
+  const [specificActivityId, setSpecificActivityId] = useState("")
+  const [isLoadingSpecific, setIsLoadingSpecific] = useState(false)
+  const [specificError, setSpecificError] = useState<string | null>(null)
 
-  const loadFromCache = useCallback((): StravaActivity[] | null => {
-    try {
-      const cached = localStorage.getItem(ACTIVITIES_CACHE_KEY)
-      const timestamp = localStorage.getItem(ACTIVITIES_CACHE_TIMESTAMP_KEY)
-
-      if (cached && timestamp) {
-        const age = Date.now() - Number.parseInt(timestamp)
-        if (age < CACHE_DURATION_MS) {
-          return JSON.parse(cached)
-        }
+  const fetchActivities = useCallback(async (token: string, forceRefresh = false) => {
+    if (!forceRefresh) {
+      const cached = loadActivitiesFromCache()
+      if (cached) {
+        setActivities(cached as StravaActivity[])
+        return
       }
-    } catch {
-      // Ignore cache errors
     }
-    return null
+
+    setIsLoadingActivities(true)
+    setActivitiesError(null)
+    try {
+      const response = await fetch("/api/strava/activities", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error || "Kunne ikke hente aktiviteter")
+      }
+
+      const indoorRuns = data.filter(
+        (a: StravaActivity) =>
+          a.type === "Run" &&
+          (a.sport_type === "Run" || a.sport_type === "IndoorRun" || a.sport_type === "Treadmill"),
+      )
+
+      setActivities(indoorRuns)
+      saveActivitiesToCache(indoorRuns)
+    } catch (err) {
+      setActivitiesError(err instanceof Error ? err.message : "Noe gikk galt")
+    } finally {
+      setIsLoadingActivities(false)
+    }
   }, [])
 
-  const saveToCache = useCallback((activities: StravaActivity[]) => {
-    try {
-      localStorage.setItem(ACTIVITIES_CACHE_KEY, JSON.stringify(activities))
-      localStorage.setItem(ACTIVITIES_CACHE_TIMESTAMP_KEY, Date.now().toString())
-    } catch {
-      // Ignore cache errors
-    }
-  }, [])
+  const {
+    isConnected,
+    isLoading: isAuthLoading,
+    error: authError,
+    stravaAuthUrl,
+    connect,
+    disconnect: authDisconnect,
+    getToken,
+  } = useStravaAuth(fetchActivities)
+
+  const disconnect = useCallback(() => {
+    authDisconnect()
+    setActivities([])
+    setImportedIds(new Set())
+    setActivityLaps({})
+    setRawActivityLaps({})
+    setActivityStreams({})
+    setExpandedActivity(null)
+    setIsTestMode(false)
+  }, [authDisconnect])
 
   const loadMockData = useCallback(() => {
     setIsTestMode(true)
-    setIsConnected(true)
     setActivities([MOCK_STRAVA_ACTIVITY])
     const analyzedLaps = analyzeLaps(MOCK_STRAVA_LAPS)
     const groupedLaps = groupConsecutiveWorkLaps(analyzedLaps)
@@ -205,66 +118,16 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     onLoadMockData?.()
   }, [onLoadMockData])
 
+  // Expose mock data loader for testing
   useEffect(() => {
-    ;(window as unknown as { __loadBislettMockData?: () => void }).__loadBislettMockData = loadMockData
+    (window as unknown as { __loadBislettMockData?: () => void }).__loadBislettMockData = loadMockData
     return () => {
       delete (window as unknown as { __loadBislettMockData?: () => void }).__loadBislettMockData
     }
   }, [loadMockData])
 
-  const fetchActivities = useCallback(
-    async (token: string, forceRefresh = false) => {
-      if (!forceRefresh) {
-        const cachedActivities = loadFromCache()
-        if (cachedActivities) {
-          setActivities(cachedActivities)
-          return
-        }
-      }
-
-      setIsLoading(true)
-      setError(null)
-      try {
-        const response = await fetch("/api/strava/activities", {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        })
-
-        const data = await response.json()
-
-        if (!response.ok) {
-          if (response.status === 401) {
-            const refreshToken = localStorage.getItem("strava_refresh_token")
-            if (refreshToken) {
-              await refreshAccessToken(refreshToken)
-              return
-            }
-            disconnect()
-            throw new Error("Sesjonen har utløpt, vennligst koble til på nytt")
-          }
-          throw new Error(data.details || data.error || "Kunne ikke hente aktiviteter")
-        }
-
-        const indoorRuns = data.filter(
-          (a: StravaActivity) =>
-            a.type === "Run" &&
-            (a.sport_type === "Run" || a.sport_type === "IndoorRun" || a.sport_type === "Treadmill"),
-        )
-
-        setActivities(indoorRuns)
-        saveToCache(indoorRuns)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Noe gikk galt")
-      } finally {
-        setIsLoading(false)
-      }
-    },
-    [loadFromCache, saveToCache],
-  )
-
   const fetchLaps = async (activityId: number) => {
-    const token = sessionStorage.getItem("strava_access_token")
+    const token = getToken()
     if (!token) return
 
     setLoadingLaps(activityId)
@@ -278,18 +141,13 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
         }),
       ])
 
-      if (!lapsResponse.ok) {
-        throw new Error("Kunne ikke hente laps")
-      }
+      if (!lapsResponse.ok) throw new Error("Kunne ikke hente laps")
 
       const laps: StravaLap[] = await lapsResponse.json()
 
       if (streamsResponse.ok) {
         const streamData: HeartRateStream = await streamsResponse.json()
-        setActivityStreams((prev) => ({
-          ...prev,
-          [activityId]: streamData,
-        }))
+        setActivityStreams((prev) => ({ ...prev, [activityId]: streamData }))
       }
 
       const lapsWithOriginal = laps.map((lap) => ({
@@ -300,16 +158,10 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       const analyzedLaps = analyzeLaps(lapsWithOriginal)
       const groupedLaps = groupConsecutiveWorkLaps(analyzedLaps)
 
-      setActivityLaps((prev) => ({
-        ...prev,
-        [activityId]: groupedLaps,
-      }))
-      setRawActivityLaps((prev) => ({
-        ...prev,
-        [activityId]: analyzedLaps,
-      }))
+      setActivityLaps((prev) => ({ ...prev, [activityId]: groupedLaps }))
+      setRawActivityLaps((prev) => ({ ...prev, [activityId]: analyzedLaps }))
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Kunne ikke hente laps")
+      setActivitiesError(err instanceof Error ? err.message : "Kunne ikke hente laps")
     } finally {
       setLoadingLaps(null)
     }
@@ -322,140 +174,45 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     }
   }
 
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data?.type === "STRAVA_AUTH_SUCCESS") {
-        const { access_token, refresh_token, expires_at } = event.data
-        sessionStorage.setItem("strava_access_token", access_token)
-        if (refresh_token) {
-          localStorage.setItem("strava_refresh_token", refresh_token)
-        }
-        if (expires_at) {
-          localStorage.setItem("strava_expires_at", expires_at.toString())
-        }
-        setIsConnected(true)
-        setIsLoading(false)
-        fetchActivities(access_token)
-      } else if (event.data?.type === "STRAVA_AUTH_ERROR") {
-        setError(event.data.error || "Autentisering feilet")
-        setIsLoading(false)
-      }
-    }
-
-    window.addEventListener("message", handleMessage)
-    return () => window.removeEventListener("message", handleMessage)
-  }, [fetchActivities])
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      const token = sessionStorage.getItem("strava_access_token")
-      const refreshToken = localStorage.getItem("strava_refresh_token")
-      const expiresAt = localStorage.getItem("strava_expires_at")
-
-      const isExpired = expiresAt && Date.now() / 1000 > Number.parseInt(expiresAt) - 300
-
-      if (token && !isExpired) {
-        setIsConnected(true)
-        fetchActivities(token)
-      } else if (refreshToken) {
-        await refreshAccessToken(refreshToken)
-      } else {
-        generateAuthUrl()
-      }
-    }
-    checkAuth()
-  }, [fetchActivities])
-
-  const generateAuthUrl = async () => {
-    try {
-      const redirectUri = `${window.location.origin}/strava/callback`
-      const response = await fetch(`/api/strava?redirect_uri=${encodeURIComponent(redirectUri)}`)
-      const data = await response.json()
-
-      if (!data.error) {
-        setStravaAuthUrl(data.authUrl)
-      }
-    } catch {
-      // Ignore errors during pre-fetch
-    }
-  }
-
-  const connectToStrava = async () => {
-    if (!stravaAuthUrl) {
-      setError("Auth URL ikke klar, prøv igjen")
+  const fetchSpecificActivity = async () => {
+    const token = getToken()
+    if (!token) {
+      setSpecificError("Ikke tilkoblet Strava")
       return
     }
 
-    setIsLoading(true)
-    setError(null)
-
-    const width = 600
-    const height = 700
-    const left = window.screenX + (window.outerWidth - width) / 2
-    const top = window.screenY + (window.outerHeight - height) / 2
-
-    const popup = window.open(
-      stravaAuthUrl,
-      "strava-auth",
-      `width=${width},height=${height},left=${left},top=${top},toolbar=no,menubar=no`,
-    )
-
-    if (!popup) {
-      setError("Popup ble blokkert. Tillat popups for denne siden.")
-      setIsLoading(false)
+    const numericId = parseActivityId(specificActivityId)
+    if (!numericId) {
+      setSpecificError("Ugyldig ID. Bruk aktivitets-ID eller Strava-URL.")
       return
     }
 
-    const checkClosed = setInterval(() => {
-      if (popup.closed) {
-        clearInterval(checkClosed)
-        setTimeout(() => {
-          setIsLoading(false)
-        }, 500)
-      }
-    }, 500)
-  }
+    if (activities.some((a) => a.id === numericId)) {
+      setSpecificError("Denne aktiviteten er allerede i listen")
+      setExpandedActivity(numericId)
+      return
+    }
 
-  const refreshAccessToken = async (refreshToken: string) => {
+    setIsLoadingSpecific(true)
+    setSpecificError(null)
+
     try {
-      const response = await fetch("/api/strava/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+      const response = await fetch(`/api/strava/activity/${numericId}`, {
+        headers: { Authorization: `Bearer ${token}` },
       })
 
-      if (!response.ok) {
-        throw new Error("Kunne ikke fornye token")
-      }
-
       const data = await response.json()
-      sessionStorage.setItem("strava_access_token", data.access_token)
-      if (data.refresh_token) {
-        localStorage.setItem("strava_refresh_token", data.refresh_token)
-      }
-      if (data.expires_at) {
-        localStorage.setItem("strava_expires_at", data.expires_at.toString())
-      }
-      setIsConnected(true)
-      fetchActivities(data.access_token)
-    } catch {
-      disconnect()
-    }
-  }
+      if (!response.ok) throw new Error(data.error || "Kunne ikke hente aktivitet")
 
-  const disconnect = () => {
-    sessionStorage.removeItem("strava_access_token")
-    localStorage.removeItem("strava_refresh_token")
-    localStorage.removeItem("strava_expires_at")
-    localStorage.removeItem(ACTIVITIES_CACHE_KEY)
-    localStorage.removeItem(ACTIVITIES_CACHE_TIMESTAMP_KEY)
-    setIsConnected(false)
-    setActivities([])
-    setImportedIds(new Set())
-    setActivityLaps({})
-    setRawActivityLaps({})
-    setExpandedActivity(null)
-    setIsTestMode(false)
+      setActivities((prev) => [data, ...prev])
+      setSpecificActivityId("")
+      setExpandedActivity(numericId)
+      await fetchLaps(numericId)
+    } catch (err) {
+      setSpecificError(err instanceof Error ? err.message : "Noe gikk galt")
+    } finally {
+      setIsLoadingSpecific(false)
+    }
   }
 
   const handleImportLaps = (activity: StravaActivity) => {
@@ -486,89 +243,34 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
             avgHeartRate: l.avgHeartRate,
             maxHeartRate: l.maxHeartRate,
           }))
-        } else {
-          return [
-            {
-              name: lap.original.name,
-              time: lap.original.moving_time,
-              distance: lap.bislett_distance,
-              estimatedRounds: lap.estimatedRounds,
-              pacePerKm: lap.pacePerKm,
-              speedKmh: lap.speedKmh,
-              isEstimated: lap.confidence !== "high",
-              avgHeartRate: lap.avgHeartRate,
-              maxHeartRate: lap.maxHeartRate,
-            },
-          ]
         }
+        return [{
+          name: lap.original.name,
+          time: lap.original.moving_time,
+          distance: lap.bislett_distance,
+          estimatedRounds: lap.estimatedRounds,
+          pacePerKm: lap.pacePerKm,
+          speedKmh: lap.speedKmh,
+          isEstimated: lap.confidence !== "high",
+          avgHeartRate: lap.avgHeartRate,
+          maxHeartRate: lap.maxHeartRate,
+        }]
       }),
     })
 
     setImportedIds(new Set([...importedIds, activity.id]))
   }
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
-    return date.toLocaleDateString("nb-NO", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    })
-  }
+  const error = authError || activitiesError
+  const isLoading = isAuthLoading || isLoadingActivities
 
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins}:${secs.toString().padStart(2, "0")}`
-  }
-
-  const formatPace = (secondsPerKm: number) => {
-    const mins = Math.floor(secondsPerKm / 60)
-    const secs = Math.round(secondsPerKm % 60)
-    return `${mins}:${secs.toString().padStart(2, "0")}`
-  }
-
-  const formatDistance = (meters: number) => {
-    return (meters / 1000).toFixed(2)
-  }
-
-  const getHRRange = (laps: (AnalyzedLap | LapGroup)[]): { minHR: number; maxHR: number } => {
-    let minHR = Number.POSITIVE_INFINITY
-    let maxHR = 0
-
-    const processLap = (lap: AnalyzedLap) => {
-      if (lap.avgHeartRate) {
-        minHR = Math.min(minHR, lap.avgHeartRate)
-        maxHR = Math.max(maxHR, lap.avgHeartRate)
-      }
-      if (lap.maxHeartRate) {
-        maxHR = Math.max(maxHR, lap.maxHeartRate)
-      }
-    }
-
-    for (const item of laps) {
-      if (isLapGroup(item)) {
-        item.laps.forEach(processLap)
-      } else {
-        processLap(item)
-      }
-    }
-
-    if (minHR === Number.POSITIVE_INFINITY) minHR = 100
-    if (maxHR === 0) maxHR = 200
-    minHR = Math.max(60, minHR - 10)
-
-    return { minHR, maxHR }
-  }
-
-  if (!isConnected) {
+  // Not connected view
+  if (!isConnected && !isTestMode) {
     return (
       <div className="mb-6 rounded-2xl border border-border bg-card p-6">
         <div className="flex flex-col items-center gap-4 text-center">
           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#fc4c02]/10">
-            <svg viewBox="0 0 24 24" className="h-8 w-8 fill-[#fc4c02]">
-              <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
-            </svg>
+            <StravaLogo className="h-8 w-8" />
           </div>
           <div>
             <h3 className="font-semibold text-foreground">Koble til Strava</h3>
@@ -579,7 +281,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
           {error && <p className="text-sm text-destructive">{error}</p>}
           <Button
-            onClick={connectToStrava}
+            onClick={connect}
             disabled={!stravaAuthUrl || isLoading}
             className="bg-[#fc4c02] text-white hover:bg-[#e34402]"
           >
@@ -605,49 +307,22 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     )
   }
 
+  // Connected view
   return (
     <div className="mb-6 space-y-4">
-      <div className="flex items-center justify-between rounded-xl border border-[#fc4c02]/30 bg-[#fc4c02]/5 p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#fc4c02]/20">
-            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-[#fc4c02]">
-              <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-medium text-foreground">
-              {isTestMode ? "Strava (Test-modus)" : "Strava tilkoblet"}
-            </p>
-            <p className="text-xs text-muted-foreground">{activities.length} løpeaktiviteter funnet</p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          {!isTestMode && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                const token = sessionStorage.getItem("strava_access_token")
-                if (token) fetchActivities(token, true)
-              }}
-              disabled={isLoading}
-              title="Hent nye aktiviteter fra Strava"
-            >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              disconnect()
-              setIsTestMode(false)
-            }}
-          >
-            {isTestMode ? "Avslutt test" : "Koble fra"}
-          </Button>
-        </div>
-      </div>
+      <ConnectionHeader
+        isTestMode={isTestMode}
+        activitiesCount={activities.length}
+        isLoading={isLoading}
+        onRefresh={() => {
+          const token = getToken()
+          if (token) fetchActivities(token, true)
+        }}
+        onDisconnect={() => {
+          disconnect()
+          setIsTestMode(false)
+        }}
+      />
 
       {error && (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -660,147 +335,301 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
           <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
         </div>
       ) : activities.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card p-6 text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-            <Calendar className="h-6 w-6 text-muted-foreground" />
-          </div>
-          <p className="font-medium text-foreground">Ingen løpeøkter funnet</p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Prøv å oppdatere eller sjekk at du har løpeaktiviteter på Strava.
-          </p>
-        </div>
+        <EmptyState />
       ) : (
         <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Viser dine 15 siste løpeøkter fra Strava
+          </p>
+
+          <AddSpecificActivity
+            value={specificActivityId}
+            onChange={(v) => {
+              setSpecificActivityId(v)
+              setSpecificError(null)
+            }}
+            onSubmit={fetchSpecificActivity}
+            isLoading={isLoadingSpecific}
+            error={specificError}
+          />
+
           {activities.map((activity) => (
-            <div
+            <ActivityCard
               key={activity.id}
-              className={`rounded-xl border transition-all ${
-                expandedActivity === activity.id
-                  ? "border-primary/50 bg-primary/5"
-                  : "border-border bg-card hover:border-primary/30"
-              }`}
-            >
-              <button
-                onClick={() => selectActivity(activity.id)}
-                className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-muted/30"
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-foreground">{activity.name}</span>
-                    {importedIds.has(activity.id) && (
-                      <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                        Importert
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5" />
-                      {formatDate(activity.start_date_local)}
-                    </span>
-                    <span>{formatDistance(activity.distance)} km</span>
-                    <span>{formatTime(activity.moving_time)}</span>
-                  </div>
-                </div>
-                <div className="ml-3 flex items-center gap-2">
-                  {expandedActivity === activity.id ? (
-                    <ChevronUp className="h-5 w-5 text-muted-foreground" />
-                  ) : (
-                    <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                  )}
-                </div>
-              </button>
-
-              {expandedActivity === activity.id && activityLaps[activity.id] && (
-                <div className="border-t border-border p-4">
-                  <div className="space-y-3">
-                    <div className="space-y-2">
-                      {(() => {
-                        let lapCounter = 0
-                        const stream = activityStreams[activity.id]
-                        const { minHR, maxHR } = getHRRange(activityLaps[activity.id])
-
-                        return activityLaps[activity.id].map((item, index) => {
-                          if (isLapGroup(item)) {
-                            const startLapNumber = lapCounter + 1
-                            lapCounter += item.laps.length
-
-                            return (
-                              <div key={`group-${index}`} className="space-y-1">
-                                {item.laps.map((lap, lapIndex) => {
-                                  const hrData = getHRDataForLap(
-                                    stream,
-                                    lap.original.start_index,
-                                    lap.original.end_index
-                                  )
-
-                                  return (
-                                    <LapCard
-                                      key={lap.original.id}
-                                      lap={lap}
-                                      lapNumber={startLapNumber + lapIndex}
-                                      minHR={minHR}
-                                      maxHR={maxHR}
-                                      formatTime={formatTime}
-                                      formatDistance={formatDistance}
-                                      formatPace={formatPace}
-                                      heartrateData={hrData}
-                                    />
-                                  )
-                                })}
-                                <GroupSummaryCard
-                                  totalRounds={item.totalRounds}
-                                  totalTime={item.totalTime}
-                                  totalDistance={item.totalDistance}
-                                  lapCount={item.laps.length}
-                                  avgPacePerKm={item.avgPacePerKm}
-                                  avgSpeedKmh={item.avgSpeedKmh}
-                                  hasEstimates={item.laps.some((l) => l.estimatedRounds > 1)}
-                                  minHR={minHR}
-                                  maxHR={maxHR}
-                                  formatTime={formatTime}
-                                  formatDistance={formatDistance}
-                                  formatPace={formatPace}
-                                />
-                              </div>
-                            )
-                          } else {
-                            if (!item.isWarmup && !item.isPause && !item.isCooldown) {
-                              lapCounter++
-                            }
-
-                            const hrData = getHRDataForLap(
-                              stream,
-                              item.original.start_index,
-                              item.original.end_index
-                            )
-
-                            return (
-                              <LapCard
-                                key={item.original.id}
-                                lap={item}
-                                lapNumber={!item.isWarmup && !item.isPause && !item.isCooldown ? lapCounter : undefined}
-                                minHR={minHR}
-                                maxHR={maxHR}
-                                formatTime={formatTime}
-                                formatDistance={formatDistance}
-                                formatPace={formatPace}
-                                heartrateData={hrData}
-                              />
-                            )
-                          }
-                        })
-                      })()}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+              activity={activity}
+              isExpanded={expandedActivity === activity.id}
+              isImported={importedIds.has(activity.id)}
+              isLoadingLaps={loadingLaps === activity.id}
+              laps={activityLaps[activity.id]}
+              stream={activityStreams[activity.id]}
+              onSelect={() => selectActivity(activity.id)}
+              onImport={() => handleImportLaps(activity)}
+            />
           ))}
-
-
         </div>
       )}
+    </div>
+  )
+}
+
+// Sub-components
+function StravaLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`fill-[#fc4c02] ${className}`}>
+      <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
+    </svg>
+  )
+}
+
+function ConnectionHeader({
+  isTestMode,
+  activitiesCount,
+  isLoading,
+  onRefresh,
+  onDisconnect,
+}: {
+  isTestMode: boolean
+  activitiesCount: number
+  isLoading: boolean
+  onRefresh: () => void
+  onDisconnect: () => void
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-xl border border-[#fc4c02]/30 bg-[#fc4c02]/5 p-4">
+      <div className="flex items-center gap-3">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#fc4c02]/20">
+          <StravaLogo className="h-5 w-5" />
+        </div>
+        <div>
+          <p className="text-sm font-medium text-foreground">
+            {isTestMode ? "Strava (Test-modus)" : "Strava tilkoblet"}
+          </p>
+          <p className="text-xs text-muted-foreground">{activitiesCount} løpeaktiviteter funnet</p>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        {!isTestMode && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onRefresh}
+            disabled={isLoading}
+            title="Hent nye aktiviteter fra Strava"
+          >
+            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" onClick={onDisconnect}>
+          {isTestMode ? "Avslutt test" : "Koble fra"}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function EmptyState() {
+  return (
+    <div className="rounded-xl border border-border bg-card p-6 text-center">
+      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+        <Calendar className="h-6 w-6 text-muted-foreground" />
+      </div>
+      <p className="font-medium text-foreground">Ingen løpeøkter funnet</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Prøv å oppdatere eller sjekk at du har løpeaktiviteter på Strava.
+      </p>
+    </div>
+  )
+}
+
+function AddSpecificActivity({
+  value,
+  onChange,
+  onSubmit,
+  isLoading,
+  error,
+}: {
+  value: string
+  onChange: (v: string) => void
+  onSubmit: () => void
+  isLoading: boolean
+  error: string | null
+}) {
+  return (
+    <div className="rounded-xl border border-dashed border-border bg-card/50 p-3">
+      <p className="mb-2 text-xs font-medium text-muted-foreground">
+        Legg til eldre økt fra Strava
+      </p>
+      <div className="flex gap-2">
+        <Input
+          type="text"
+          placeholder="Aktivitets-ID eller Strava-URL"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && onSubmit()}
+          className="h-9 flex-1 text-sm"
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onSubmit}
+          disabled={isLoading || !value.trim()}
+          className="h-9 bg-transparent"
+        >
+          {isLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+        </Button>
+      </div>
+      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
+      <p className="mt-2 text-[10px] text-muted-foreground">
+        Finn ID-en i Strava-URLen, f.eks. strava.com/activities/<strong>123456789</strong>
+      </p>
+    </div>
+  )
+}
+
+function ActivityCard({
+  activity,
+  isExpanded,
+  isImported,
+  isLoadingLaps,
+  laps,
+  stream,
+  onSelect,
+  onImport,
+}: {
+  activity: StravaActivity
+  isExpanded: boolean
+  isImported: boolean
+  isLoadingLaps: boolean
+  laps?: (AnalyzedLap | LapGroup)[]
+  stream?: HeartRateStream
+  onSelect: () => void
+  onImport: () => void
+}) {
+  return (
+    <div
+      className={`rounded-xl border transition-all ${
+        isExpanded ? "border-primary/50 bg-primary/5" : "border-border bg-card hover:border-primary/30"
+      }`}
+    >
+      <button
+        onClick={onSelect}
+        className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-muted/30"
+      >
+        <div className="flex-1">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-foreground">{activity.name}</span>
+            {isImported && (
+              <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                Importert
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" />
+              {formatDate(activity.start_date_local)}
+            </span>
+            <span>{formatDistance(activity.distance)} km</span>
+            <span>{formatTime(activity.moving_time)}</span>
+          </div>
+        </div>
+        <div className="ml-3 flex items-center gap-2">
+          {isExpanded ? (
+            <ChevronUp className="h-5 w-5 text-muted-foreground" />
+          ) : (
+            <ChevronDown className="h-5 w-5 text-muted-foreground" />
+          )}
+        </div>
+      </button>
+
+      {isExpanded && (
+        <div className="border-t border-border p-4">
+          {isLoadingLaps ? (
+            <div className="flex items-center justify-center py-4">
+              <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : laps ? (
+            <ActivityLaps laps={laps} stream={stream} />
+          ) : null}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ActivityLaps({
+  laps,
+  stream,
+}: {
+  laps: (AnalyzedLap | LapGroup)[]
+  stream?: HeartRateStream
+}) {
+  const { minHR, maxHR } = getHRRange(laps)
+  let lapCounter = 0
+
+  return (
+    <div className="space-y-2">
+      {laps.map((item, index) => {
+        if (isLapGroup(item)) {
+          const startLapNumber = lapCounter + 1
+          lapCounter += item.laps.length
+
+          return (
+            <div key={`group-${index}`} className="space-y-1">
+              {item.laps.map((lap, lapIndex) => {
+                const hrData = getHRDataForLap(stream, lap.original.start_index, lap.original.end_index)
+                return (
+                  <LapCard
+                    key={lap.original.id}
+                    lap={lap}
+                    lapNumber={startLapNumber + lapIndex}
+                    minHR={minHR}
+                    maxHR={maxHR}
+                    formatTime={formatTime}
+                    formatDistance={formatDistance}
+                    formatPace={formatPace}
+                    heartrateData={hrData}
+                  />
+                )
+              })}
+              <GroupSummaryCard
+                totalRounds={item.totalRounds}
+                totalTime={item.totalTime}
+                totalDistance={item.totalDistance}
+                lapCount={item.laps.length}
+                avgPacePerKm={item.avgPacePerKm}
+                avgSpeedKmh={item.avgSpeedKmh}
+                hasEstimates={item.laps.some((l) => l.estimatedRounds > 1)}
+                minHR={minHR}
+                maxHR={maxHR}
+                formatTime={formatTime}
+                formatDistance={formatDistance}
+                formatPace={formatPace}
+              />
+            </div>
+          )
+        }
+
+        if (!item.isWarmup && !item.isPause && !item.isCooldown) {
+          lapCounter++
+        }
+
+        const hrData = getHRDataForLap(stream, item.original.start_index, item.original.end_index)
+
+        return (
+          <LapCard
+            key={item.original.id}
+            lap={item}
+            lapNumber={!item.isWarmup && !item.isPause && !item.isCooldown ? lapCounter : undefined}
+            minHR={minHR}
+            maxHR={maxHR}
+            formatTime={formatTime}
+            formatDistance={formatDistance}
+            formatPace={formatPace}
+            heartrateData={hrData}
+          />
+        )
+      })}
     </div>
   )
 }
