@@ -337,10 +337,14 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       ) : activities.length === 0 ? (
         <EmptyState />
       ) : (
-        <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">
-            Viser dine 15 siste løpeøkter fra Strava
-          </p>
+  <div className="space-y-3">
+  <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+    <p className="font-medium text-foreground/80">Forutsetning:</p>
+    <p className="mt-0.5">Kalkulatoren forutsetter at du lapper hver runde (546,5 m). Hvis du glemmer å lappe, estimeres antall runder basert på tid.</p>
+  </div>
+  <p className="text-xs text-muted-foreground">
+    Viser dine 15 siste løpeøkter fra Strava
+  </p>
 
           <AddSpecificActivity
             value={specificActivityId}
