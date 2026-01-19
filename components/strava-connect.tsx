@@ -331,6 +331,11 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
               </>
             )}
           </Button>
+
+          <div className="mt-4 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground/80">Forutsetning:</p>
+            <p className="mt-0.5">Kalkulatoren forutsetter at du lapper hver runde (546,5 m). Hvis du glemmer å lappe, estimeres antall runder basert på tid.</p>
+          </div>
         </div>
       </div>
     )
@@ -367,21 +372,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
         <EmptyState />
       ) : (
         <div className="space-y-3">
-          <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground/80">Forutsetning:</p>
-            <p className="mt-0.5">Kalkulatoren forutsetter at du lapper hver runde (546,5 m). Hvis du glemmer å lappe, estimeres antall runder basert på tid.</p>
-          </div>
-
-          <AddSpecificActivity
-            value={specificActivityId}
-            onChange={(v) => {
-              setSpecificActivityId(v)
-              setSpecificError(null)
-            }}
-            onSubmit={fetchSpecificActivity}
-            isLoading={isLoadingSpecific}
-            error={specificError}
-          />
+          <h3 className="text-sm font-medium text-foreground">Dine økter</h3>
 
           {activities.map((activity) => (
             <ActivityCard
@@ -396,6 +387,22 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
               onImport={() => handleImportLaps(activity)}
             />
           ))}
+
+          <AddSpecificActivity
+            value={specificActivityId}
+            onChange={(v) => {
+              setSpecificActivityId(v)
+              setSpecificError(null)
+            }}
+            onSubmit={fetchSpecificActivity}
+            isLoading={isLoadingSpecific}
+            error={specificError}
+          />
+
+          <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground/80">Forutsetning:</p>
+            <p className="mt-0.5">Kalkulatoren forutsetter at du lapper hver runde (546,5 m). Hvis du glemmer å lappe, estimeres antall runder basert på tid.</p>
+          </div>
         </div>
       )}
     </div>
@@ -487,7 +494,7 @@ function AddSpecificActivity({
   return (
     <div className="rounded-xl border border-dashed border-border bg-card/50 p-3">
       <p className="mb-2 text-xs font-medium text-muted-foreground">
-        Legg til eldre økt fra Strava
+        Finner ikke økten din? Legg til manuelt
       </p>
       <div className="flex gap-2">
         <Input
