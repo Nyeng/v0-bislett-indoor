@@ -12,6 +12,8 @@ type LapCardProps = {
   formatDistance: (meters: number) => string
   formatPace: (secondsPerKm: number) => string
   heartrateData?: number[]
+  /** If true, show raw GPS data instead of Bislett-converted data */
+  useRawData?: boolean
 }
 
 function HeartRateEKG({ data, minHR, maxHR }: { data: number[]; minHR: number; maxHR: number }) {
@@ -106,8 +108,20 @@ export function LapCard({
   formatDistance,
   formatPace,
   heartrateData,
+  useRawData = false,
 }: LapCardProps) {
   const isWorkLap = !lap.isWarmup && !lap.isPause && !lap.isCooldown
+  
+  // Calculate pace from raw data
+  const rawDistance = lap.original?.original_distance || lap.original?.distance || 0
+  const rawTime = lap.original?.moving_time || 0
+  const rawPacePerKm = rawDistance > 0 ? rawTime / (rawDistance / 1000) : 0
+  const rawSpeedKmh = rawTime > 0 ? (rawDistance / 1000) / (rawTime / 3600) : 0
+  
+  // Use raw or Bislett data based on prop
+  const displayDistance = useRawData ? rawDistance : lap.bislett_distance
+  const displayPace = useRawData ? rawPacePerKm : lap.pacePerKm
+  const displaySpeed = useRawData ? rawSpeedKmh : lap.speedKmh
 
   const bgClass = lap.isWarmup
     ? "bg-amber-500/10 border border-amber-500/20"
@@ -155,7 +169,9 @@ export function LapCard({
             </div>
             {!lap.isPause && (
               <div className="text-xs text-muted-foreground">
-                {lap.isWarmup || lap.isCooldown ? (
+                {useRawData ? (
+                  `${formatDistance(rawDistance)} km`
+                ) : lap.isWarmup || lap.isCooldown ? (
                   `${formatDistance(lap.original.original_distance || lap.original.distance)} km (GPS)`
                 ) : (
                   <>
@@ -170,8 +186,8 @@ export function LapCard({
         </div>
         {!lap.isPause && (
           <div className="text-right">
-            <div className="font-mono text-sm font-semibold text-foreground">{formatPace(lap.pacePerKm)} /km</div>
-            <div className="text-xs text-muted-foreground">{lap.speedKmh.toFixed(1)} km/t</div>
+            <div className="font-mono text-sm font-semibold text-foreground">{formatPace(displayPace)} /km</div>
+            <div className="text-xs text-muted-foreground">{displaySpeed.toFixed(1)} km/t</div>
           </div>
         )}
       </div>

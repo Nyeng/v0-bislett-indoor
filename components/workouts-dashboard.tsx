@@ -496,11 +496,39 @@ export function WorkoutsDashboard() {
           </div>
         ) : (
           <div className="space-y-4">
+            {/* Add specific activity - now at the top */}
+            <div className="rounded-xl border border-border bg-card p-4">
+              <p className="mb-2 text-sm font-medium text-foreground">
+                Legg til okt med ID eller URL
+              </p>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="F.eks. 12345678 eller strava.com/activities/..."
+                  value={specificActivityId}
+                  onChange={(e) => {
+                    setSpecificActivityId(e.target.value)
+                    setSpecificError(null)
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && fetchSpecificActivity()}
+                  className="text-sm"
+                />
+                <Button
+                  variant="outline"
+                  onClick={fetchSpecificActivity}
+                  disabled={isLoadingSpecific || !specificActivityId.trim()}
+                  className="bg-transparent shrink-0"
+                >
+                  {isLoadingSpecific ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                </Button>
+              </div>
+              {specificError && <p className="mt-2 text-xs text-destructive">{specificError}</p>}
+            </div>
+
             <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3">
               <div className="flex items-center gap-2">
                 <StravaLogo className="h-5 w-5" />
                 <span className="text-sm font-medium">
-                  {isTestMode ? "Testmodus" : `${activities.length} okter`}
+                  {isTestMode ? "Testmodus" : `${activities.length} siste okter`}
                 </span>
               </div>
               <div className="flex gap-2">
@@ -709,34 +737,6 @@ export function WorkoutsDashboard() {
                   )
                 })}
 
-                {/* Add specific activity */}
-                <div className="rounded-xl border border-dashed border-border bg-card/50 p-3">
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">
-                    Finner ikke okten? Legg til manuelt
-                  </p>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="Aktivitets-ID eller Strava-URL"
-                      value={specificActivityId}
-                      onChange={(e) => {
-                        setSpecificActivityId(e.target.value)
-                        setSpecificError(null)
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && fetchSpecificActivity()}
-                      className="h-9 text-sm"
-                    />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={fetchSpecificActivity}
-                      disabled={isLoadingSpecific || !specificActivityId.trim()}
-                      className="h-9 bg-transparent"
-                    >
-                      {isLoadingSpecific ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                  {specificError && <p className="mt-2 text-xs text-destructive">{specificError}</p>}
-                </div>
               </div>
             )}
           </div>
@@ -823,6 +823,7 @@ function SavedActivityCard({
                       formatTime={formatTime}
                       formatDistance={formatDistance}
                       formatPace={formatPace}
+                      useRawData={true}
                     />
                   )
                 })}
