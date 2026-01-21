@@ -1,22 +1,26 @@
-import { type NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
+import { getValidAccessToken } from "@/lib/strava-token-service"
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const authHeader = request.headers.get("Authorization")
-  const token = authHeader?.replace("Bearer ", "")
-
-  if (!token) {
-    return NextResponse.json({ error: "Mangler autorisasjon" }, { status: 401 })
-  }
 
   try {
+    const cookieStore = await cookies()
+    const sessionId = cookieStore.get("strava_session")?.value
+
+    if (!sessionId) {
+      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+    }
+
+    const token = await getValidAccessToken(sessionId)
+    if (!token) {
+      return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
+    }
+
     const response = await fetch(
       `https://www.strava.com/api/v3/activities/${id}/streams?keys=heartrate,time&key_by_type=true&resolution=high&series_type=time`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
+      { headers: { Authorization: `Bearer ${token}` } },
     )
 
     if (!response.ok) {
@@ -31,21 +35,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const data = await response.json()
 
-    // Handle both array format and keyed format from Strava API
     let heartrate: number[] | null = null
     let time: number[] | null = null
 
     if (Array.isArray(data)) {
-      // Array format: [{ type: "heartrate", data: [...] }, { type: "time", data: [...] }]
       for (const stream of data) {
-        if (stream.type === "heartrate") {
-          heartrate = stream.data
-        } else if (stream.type === "time") {
-          time = stream.data
-        }
+        if (stream.type === "heartrate") heartrate = stream.data
+        else if (stream.type === "time") time = stream.data
       }
     } else {
-      // Keyed format: { heartrate: { data: [...] }, time: { data: [...] } }
       heartrate = data.heartrate?.data || null
       time = data.time?.data || null
     }

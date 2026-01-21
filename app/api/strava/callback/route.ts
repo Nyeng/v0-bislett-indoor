@@ -1,4 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { upsertToken } from "@/lib/strava-token-service"
+import { cookies } from "next/headers"
 
 export async function POST(request: NextRequest) {
   const { code } = await request.json()
@@ -30,10 +32,28 @@ export async function POST(request: NextRequest) {
 
     const data = await response.json()
 
+    // Store token in database
+    const storedToken = await upsertToken(
+      data.athlete.id,
+      data.access_token,
+      data.refresh_token,
+      data.expires_at
+    )
+
+    // Set session cookie with token ID (not the actual tokens)
+    const cookieStore = await cookies()
+    cookieStore.set("strava_session", storedToken.id, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 30, // 30 days
+      path: "/",
+    })
+
     return NextResponse.json({
-      access_token: data.access_token,
-      refresh_token: data.refresh_token,
-      expires_at: data.expires_at,
+      success: true,
+      athlete_id: data.athlete.id,
+      athlete_name: `${data.athlete.firstname} ${data.athlete.lastname}`,
     })
   } catch (error) {
     console.error("Strava callback error:", error)

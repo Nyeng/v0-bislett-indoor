@@ -1,25 +1,30 @@
-import { type NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
+import { getValidAccessToken } from "@/lib/strava-token-service"
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const authHeader = request.headers.get("Authorization")
-  const token = authHeader?.replace("Bearer ", "")
 
-  if (!token) {
-    return NextResponse.json({ error: "Mangler autorisasjon" }, { status: 401 })
-  }
-
-  // Validate that id is a number
   const activityId = Number.parseInt(id, 10)
   if (Number.isNaN(activityId) || activityId <= 0) {
     return NextResponse.json({ error: "Ugyldig aktivitets-ID. Må være et positivt tall." }, { status: 400 })
   }
 
   try {
+    const cookieStore = await cookies()
+    const sessionId = cookieStore.get("strava_session")?.value
+
+    if (!sessionId) {
+      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+    }
+
+    const token = await getValidAccessToken(sessionId)
+    if (!token) {
+      return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
+    }
+
     const response = await fetch(`https://www.strava.com/api/v3/activities/${activityId}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers: { Authorization: `Bearer ${token}` },
     })
 
     if (!response.ok) {
@@ -34,12 +39,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const activity = await response.json()
 
-    // Verify it's a run activity
     if (activity.type !== "Run") {
-      return NextResponse.json({ 
-        error: "Denne aktiviteten er ikke en løpeøkt.", 
-        type: activity.type 
-      }, { status: 400 })
+      return NextResponse.json({ error: "Denne aktiviteten er ikke en løpeøkt.", type: activity.type }, { status: 400 })
     }
 
     return NextResponse.json(activity)

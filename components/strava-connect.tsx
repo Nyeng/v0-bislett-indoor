@@ -26,6 +26,7 @@ import {
   loadActivitiesFromCache,
   saveActivitiesToCache,
   parseActivityId,
+  clearActivitiesCache,
 } from "@/lib/strava-utils"
 
 type Props = {
@@ -48,9 +49,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   const [isLoadingSpecific, setIsLoadingSpecific] = useState(false)
   const [specificError, setSpecificError] = useState<string | null>(null)
 
-  const { getToken, refreshToken } = useStravaAuth()
-
-  const fetchActivities = useCallback(async (token: string, forceRefresh = false, isRetry = false) => {
+  const fetchActivities = useCallback(async (forceRefresh = false) => {
     if (!forceRefresh) {
       const cached = loadActivitiesFromCache()
       if (cached) {
@@ -62,20 +61,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     setIsLoadingActivities(true)
     setActivitiesError(null)
     try {
-      const response = await fetch("/api/strava/activities", {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-
+      const response = await fetch("/api/strava/activities")
       const data = await response.json()
-
-      // Handle token expiry - try refresh once
-      if (response.status === 401 && !isRetry) {
-        const newToken = await refreshToken()
-        if (newToken) {
-          return fetchActivities(newToken, forceRefresh, true)
-        }
-        throw new Error("Sesjonen utløp. Vennligst koble til på nytt.")
-      }
 
       if (!response.ok) {
         throw new Error(data.error || "Kunne ikke hente aktiviteter")
@@ -94,7 +81,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     } finally {
       setIsLoadingActivities(false)
     }
-  }, [refreshToken])
+  }, [])
 
   const {
     isConnected,
@@ -107,6 +94,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
   const disconnect = useCallback(() => {
     authDisconnect()
+    clearActivitiesCache()
     setActivities([])
     setImportedIds(new Set())
     setActivityLaps({})
@@ -136,31 +124,18 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     }
   }, [loadMockData])
 
-  const fetchLaps = async (activityId: number, isRetry = false) => {
-    let token = getToken()
-    if (!token) return
-
+  const fetchLaps = async (activityId: number) => {
     setLoadingLaps(activityId)
     try {
       const [lapsResponse, streamsResponse] = await Promise.all([
-        fetch(`/api/strava/activities/${activityId}/laps`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`/api/strava/activities/${activityId}/streams`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+        fetch(`/api/strava/activities/${activityId}/laps`),
+        fetch(`/api/strava/activities/${activityId}/streams`),
       ])
 
-      // Handle token expiry - try refresh once
-      if (lapsResponse.status === 401 && !isRetry) {
-        const newToken = await refreshToken()
-        if (newToken) {
-          return fetchLaps(activityId, true)
-        }
-        throw new Error("Sesjonen utløp. Vennligst koble til på nytt.")
+      if (!lapsResponse.ok) {
+        const data = await lapsResponse.json()
+        throw new Error(data.error || "Kunne ikke hente laps")
       }
-
-      if (!lapsResponse.ok) throw new Error("Kunne ikke hente laps")
 
       const laps: StravaLap[] = await lapsResponse.json()
 
@@ -193,13 +168,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     }
   }
 
-  const fetchSpecificActivity = async (isRetry = false) => {
-    let token = getToken()
-    if (!token) {
-      setSpecificError("Ikke tilkoblet Strava")
-      return
-    }
-
+  const fetchSpecificActivity = async () => {
     const numericId = parseActivityId(specificActivityId)
     if (!numericId) {
       setSpecificError("Ugyldig ID. Bruk aktivitets-ID eller Strava-URL.")
@@ -216,20 +185,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
     setSpecificError(null)
 
     try {
-      const response = await fetch(`/api/strava/activity/${numericId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-
+      const response = await fetch(`/api/strava/activity/${numericId}`)
       const data = await response.json()
-
-      // Handle token expiry - try refresh once
-      if (response.status === 401 && !isRetry) {
-        const newToken = await refreshToken()
-        if (newToken) {
-          return fetchSpecificActivity(true)
-        }
-        throw new Error("Sesjonen utløp. Vennligst koble til på nytt.")
-      }
 
       if (!response.ok) throw new Error(data.error || "Kunne ikke hente aktivitet")
 
@@ -348,10 +305,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
         isTestMode={isTestMode}
         activitiesCount={activities.length}
         isLoading={isLoading}
-        onRefresh={() => {
-          const token = getToken()
-          if (token) fetchActivities(token, true)
-        }}
+        onRefresh={() => fetchActivities(true)}
         onDisconnect={() => {
           disconnect()
           setIsTestMode(false)
@@ -610,60 +564,32 @@ function ActivityLaps({
         if (isLapGroup(item)) {
           const startLapNumber = lapCounter + 1
           lapCounter += item.laps.length
-
           return (
-            <div key={`group-${index}`} className="space-y-1">
-              {item.laps.map((lap, lapIndex) => {
-                const hrData = getHRDataForLap(stream, lap.original.start_index, lap.original.end_index)
-                return (
-                  <LapCard
-                    key={lap.original.id}
-                    lap={lap}
-                    lapNumber={startLapNumber + lapIndex}
-                    minHR={minHR}
-                    maxHR={maxHR}
-                    formatTime={formatTime}
-                    formatDistance={formatDistance}
-                    formatPace={formatPace}
-                    heartrateData={hrData}
-                  />
-                )
-              })}
-              <GroupSummaryCard
-                totalRounds={item.totalRounds}
-                totalTime={item.totalTime}
-                totalDistance={item.totalDistance}
-                lapCount={item.laps.length}
-                avgPacePerKm={item.avgPacePerKm}
-                avgSpeedKmh={item.avgSpeedKmh}
-                hasEstimates={item.laps.some((l) => l.estimatedRounds > 1)}
-                minHR={minHR}
-                maxHR={maxHR}
-                formatTime={formatTime}
-                formatDistance={formatDistance}
-                formatPace={formatPace}
-              />
-            </div>
+            <GroupSummaryCard
+              key={`group-${index}`}
+              group={item}
+              stream={stream}
+              minHR={minHR}
+              maxHR={maxHR}
+              startLapNumber={startLapNumber}
+            />
           )
         }
 
-        if (!item.isWarmup && !item.isPause && !item.isCooldown) {
+        if (!item.isPause && !item.isWarmup && !item.isCooldown) {
           lapCounter++
         }
 
-        const hrData = getHRDataForLap(stream, item.original.start_index, item.original.end_index)
+        const hrData = stream ? getHRDataForLap(item, stream) : undefined
 
         return (
           <LapCard
             key={item.original.id}
             lap={item}
-            lapNumber={!item.isWarmup && !item.isPause && !item.isCooldown ? lapCounter : undefined}
+            lapNumber={item.isPause || item.isWarmup || item.isCooldown ? undefined : lapCounter}
+            hrData={hrData}
             minHR={minHR}
             maxHR={maxHR}
-            formatTime={formatTime}
-            formatDistance={formatDistance}
-            formatPace={formatPace}
-            heartrateData={hrData}
           />
         )
       })}

@@ -1,19 +1,25 @@
-import { type NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
+import { getValidAccessToken } from "@/lib/strava-token-service"
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const authHeader = request.headers.get("Authorization")
-  const token = authHeader?.replace("Bearer ", "")
-
-  if (!token) {
-    return NextResponse.json({ error: "Mangler autorisasjon" }, { status: 401 })
-  }
 
   try {
+    const cookieStore = await cookies()
+    const sessionId = cookieStore.get("strava_session")?.value
+
+    if (!sessionId) {
+      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+    }
+
+    const token = await getValidAccessToken(sessionId)
+    if (!token) {
+      return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
+    }
+
     const response = await fetch(`https://www.strava.com/api/v3/activities/${id}/laps`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers: { Authorization: `Bearer ${token}` },
     })
 
     if (!response.ok) {

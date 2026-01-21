@@ -1,14 +1,21 @@
-import { type NextRequest, NextResponse } from "next/server"
+import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
+import { getValidAccessToken } from "@/lib/strava-token-service"
 
-export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get("Authorization")
-  const token = authHeader?.replace("Bearer ", "")
-
-  if (!token) {
-    return NextResponse.json({ error: "Mangler autorisasjon" }, { status: 401 })
-  }
-
+export async function GET() {
   try {
+    const cookieStore = await cookies()
+    const sessionId = cookieStore.get("strava_session")?.value
+
+    if (!sessionId) {
+      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+    }
+
+    const token = await getValidAccessToken(sessionId)
+    if (!token) {
+      return NextResponse.json({ error: "Token utløpt, vennligst logg inn på nytt" }, { status: 401 })
+    }
+
     const response = await fetch("https://www.strava.com/api/v3/athlete/activities?per_page=15", {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -21,18 +28,13 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
       }
       return NextResponse.json(
-        {
-          error: "Kunne ikke hente aktiviteter",
-          details: errorText,
-          status: response.status,
-        },
+        { error: "Kunne ikke hente aktiviteter", details: errorText },
         { status: response.status },
       )
     }
 
     const activities = await response.json()
 
-    // Only filter by type, let user choose which to import
     const runs = activities.filter(
       (a: { type?: string; sport_type?: string }) =>
         a.type === "Run" && (a.sport_type === "Run" || a.sport_type === "IndoorRun" || a.sport_type === "Treadmill"),
@@ -42,10 +44,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("Strava activities error:", error)
     return NextResponse.json(
-      {
-        error: "Kunne ikke hente aktiviteter",
-        details: error instanceof Error ? error.message : String(error),
-      },
+      { error: "Kunne ikke hente aktiviteter" },
       { status: 500 },
     )
   }
