@@ -87,6 +87,22 @@ export async function refreshStravaToken(refreshToken: string): Promise<{
   }
 }
 
+export async function updateTokenById(
+  id: string,
+  accessToken: string,
+  refreshToken: string,
+  expiresAt: number
+): Promise<void> {
+  await sql`
+    UPDATE strava_tokens
+    SET access_token = ${accessToken},
+        refresh_token = ${refreshToken},
+        expires_at = ${expiresAt},
+        updated_at = NOW()
+    WHERE id = ${id}
+  `
+}
+
 export async function getValidAccessToken(sessionId: string): Promise<string | null> {
   const token = await getTokenById(sessionId)
   if (!token) return null
@@ -99,9 +115,9 @@ export async function getValidAccessToken(sessionId: string): Promise<string | n
   const refreshed = await refreshStravaToken(token.refresh_token)
   if (!refreshed) return null
 
-  // Update in database
-  await upsertToken(
-    token.strava_athlete_id,
+  // Update the same token record by ID
+  await updateTokenById(
+    sessionId,
     refreshed.access_token,
     refreshed.refresh_token,
     refreshed.expires_at

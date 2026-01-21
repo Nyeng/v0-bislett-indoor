@@ -567,11 +567,18 @@ function ActivityLaps({
           return (
             <GroupSummaryCard
               key={`group-${index}`}
-              group={item}
-              stream={stream}
+              totalRounds={item.totalRounds}
+              totalTime={item.totalTime}
+              totalDistance={item.totalDistance}
+              lapCount={item.laps.length}
+              avgPacePerKm={item.avgPacePerKm}
+              avgSpeedKmh={item.avgSpeedKmh}
+              hasEstimates={item.hasEstimates}
               minHR={minHR}
               maxHR={maxHR}
-              startLapNumber={startLapNumber}
+              formatTime={formatTime}
+              formatDistance={formatDistance}
+              formatPace={formatPace}
             />
           )
         }
@@ -587,9 +594,12 @@ function ActivityLaps({
             key={item.original.id}
             lap={item}
             lapNumber={item.isPause || item.isWarmup || item.isCooldown ? undefined : lapCounter}
-            hrData={hrData}
+            heartrateData={hrData}
             minHR={minHR}
             maxHR={maxHR}
+            formatTime={formatTime}
+            formatDistance={formatDistance}
+            formatPace={formatPace}
           />
         )
       })}
