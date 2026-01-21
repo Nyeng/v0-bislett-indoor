@@ -175,17 +175,7 @@ export function LapCard({
             </div>
             {!lap.isPause && (
               <div className="text-xs text-muted-foreground">
-                {useRawData ? (
-                  `${formatDistance(rawDistance)} km`
-                ) : lap.isWarmup || lap.isCooldown ? (
-                  `${formatDistance(lap.original.original_distance || lap.original.distance)} km (GPS)`
-                ) : (
-                  <>
-                    {formatDistance(lap.bislett_distance)} km · {lap.estimatedRounds} runde
-                    {lap.estimatedRounds > 1 ? "r" : ""}
-                    {lap.estimatedRounds > 1 && <span className="text-amber-500 ml-1">(antatt)</span>}
-                  </>
-                )}
+                {formatDistance(useRawData ? rawDistance : (lap.original.original_distance || lap.original.distance))} km
               </div>
             )}
           </div>
@@ -208,30 +198,22 @@ export function LapCard({
 }
 
 type GroupSummaryCardProps = {
-  totalRounds: number
   totalTime: number
   totalDistance: number
   lapCount: number
   avgPacePerKm: number
   avgSpeedKmh: number
-  avgHeartRate?: number
-  maxHeartRate?: number
-  hasEstimates: boolean
-  minHR: number
-  maxHR: number
   formatTime: (seconds: number) => string
   formatDistance: (meters: number) => string
   formatPace: (secondsPerKm: number) => string
 }
 
 export function GroupSummaryCard({
-  totalRounds,
   totalTime,
   totalDistance,
   lapCount,
   avgPacePerKm,
   avgSpeedKmh,
-  hasEstimates,
   formatTime,
   formatDistance,
   formatPace,
@@ -245,11 +227,10 @@ export function GroupSummaryCard({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-medium text-green-500">Snitt for {totalRounds} runder</span>
-              {hasEstimates && <span className="text-xs text-muted-foreground">(inkl. estimat)</span>}
+              <span className="font-medium text-green-500">Snitt for {lapCount} intervaller</span>
             </div>
             <div className="text-xs text-muted-foreground">
-              {formatTime(totalTime)} · {formatDistance(totalDistance)} km · {lapCount} drag
+              {formatTime(totalTime)} totalt · {formatDistance(totalDistance)} km
             </div>
           </div>
         </div>

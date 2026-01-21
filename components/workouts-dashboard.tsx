@@ -110,8 +110,17 @@ export function WorkoutsDashboard() {
   const [lapOverrides, setLapOverrides] = useState<Record<number, number>>({})
   
   // Saved view state
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
   const [expandedSaved, setExpandedSaved] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  
+  // Group saved activities by category
+  const activitiesByCategory = savedActivities.reduce((acc, activity) => {
+    const cat = activity.category
+    if (!acc[cat]) acc[cat] = []
+    acc[cat].push(activity)
+    return acc
+  }, {} as Record<string, SavedActivityDB[]>)
 
   // Fetch saved activities from DB
   const fetchSavedActivities = useCallback(async () => {
@@ -436,24 +445,53 @@ export function WorkoutsDashboard() {
             </Link>
           </div>
 
-          {/* Saved activities */}
+          {/* Categories with saved activities */}
           {isLoadingSaved ? (
             <div className="flex items-center justify-center py-8">
               <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
-          ) : savedActivities.length > 0 ? (
+          ) : Object.keys(activitiesByCategory).length > 0 ? (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-foreground">Dine lagrede okter</h2>
+              <h2 className="text-lg font-semibold text-foreground">Dine oktkategorier</h2>
               <div className="space-y-3">
-                {savedActivities.map((saved) => (
-                  <SavedActivityCard
-                    key={saved.id}
-                    saved={saved}
-                    isExpanded={expandedSaved === saved.id}
-                    isDeleting={deletingId === saved.id}
-                    onToggle={() => setExpandedSaved(expandedSaved === saved.id ? null : saved.id)}
-                    onDelete={() => handleDeleteSaved(saved.id)}
-                  />
+                {Object.entries(activitiesByCategory).map(([category, categoryActivities]) => (
+                  <div 
+                    key={category} 
+                    className={`rounded-xl border transition-all ${expandedCategory === category ? "border-primary/50" : "border-border"} bg-card`}
+                  >
+                    <button 
+                      onClick={() => setExpandedCategory(expandedCategory === category ? null : category)}
+                      className="flex w-full items-center justify-between p-4 text-left"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+                          <Tag className="h-5 w-5 text-primary" />
+                        </div>
+                        <div>
+                          <span className="font-semibold text-foreground">{category}</span>
+                          <p className="text-sm text-muted-foreground">
+                            {categoryActivities.length} okt{categoryActivities.length !== 1 ? "er" : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${expandedCategory === category ? "rotate-180" : ""}`} />
+                    </button>
+                    
+                    {expandedCategory === category && (
+                      <div className="border-t border-border p-4 space-y-3">
+                        {categoryActivities.map((saved) => (
+                          <SavedActivityCard
+                            key={saved.id}
+                            saved={saved}
+                            isExpanded={expandedSaved === saved.id}
+                            isDeleting={deletingId === saved.id}
+                            onToggle={() => setExpandedSaved(expandedSaved === saved.id ? null : saved.id)}
+                            onDelete={() => handleDeleteSaved(saved.id)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
@@ -981,15 +1019,11 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
                 )
               })}
               <GroupSummaryCard
-                totalRounds={item.totalRounds}
                 totalTime={item.totalTime}
                 totalDistance={item.totalDistance}
                 lapCount={item.laps.length}
                 avgPacePerKm={item.avgPacePerKm}
                 avgSpeedKmh={item.avgSpeedKmh}
-                hasEstimates={item.hasEstimates}
-                minHR={minHR}
-                maxHR={maxHR}
                 formatTime={formatTime}
                 formatDistance={formatDistance}
                 formatPace={formatPace}

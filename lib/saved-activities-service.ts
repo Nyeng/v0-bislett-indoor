@@ -50,6 +50,11 @@ export async function saveActivity(data: {
   streams: { heartrate?: number[]; time?: number[] } | null
   laps: unknown[] | null
 }): Promise<SavedActivity> {
+  // Convert labels array to PostgreSQL array format
+  const labelsArray = data.labels && data.labels.length > 0 
+    ? data.labels 
+    : []
+  
   const result = await sql`
     INSERT INTO saved_activities (
       strava_athlete_id, strava_activity_id, name, sport_type, start_date,
@@ -58,12 +63,12 @@ export async function saveActivity(data: {
       ${data.strava_athlete_id}, ${data.strava_activity_id}, ${data.name},
       ${data.sport_type}, ${data.start_date}, ${data.elapsed_time},
       ${data.moving_time}, ${data.distance_total}, ${data.category},
-      ${data.labels}, ${JSON.stringify(data.streams)}, ${JSON.stringify(data.laps)}
+      ${labelsArray}, ${JSON.stringify(data.streams)}, ${JSON.stringify(data.laps)}
     )
     ON CONFLICT (strava_athlete_id, strava_activity_id)
     DO UPDATE SET
       category = ${data.category},
-      labels = ${data.labels},
+      labels = ${labelsArray},
       streams = ${JSON.stringify(data.streams)},
       laps = ${JSON.stringify(data.laps)},
       updated_at = NOW()
