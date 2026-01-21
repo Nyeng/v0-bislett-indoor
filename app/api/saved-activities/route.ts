@@ -59,6 +59,8 @@ export async function POST(request: Request) {
       labels: body.labels || [],
       streams: body.streams,
       laps: body.laps,
+      description: body.description || null,
+      private_note: body.private_note || null,
     })
 
     return NextResponse.json(saved)

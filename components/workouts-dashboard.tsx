@@ -108,6 +108,8 @@ export function WorkoutsDashboard() {
   const [categoryOpen, setCategoryOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [lapOverrides, setLapOverrides] = useState<Record<number, number>>({})
+  const [paceInputs, setPaceInputs] = useState<Record<number, string>>({})
+  const [privateNote, setPrivateNote] = useState("")
   
   // Saved view state
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
@@ -297,6 +299,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setPrivateNote("")
   }
 
   const cancelSaving = () => {
@@ -305,10 +308,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
-    setPaceInputs({})
   }
-
-  const [paceInputs, setPaceInputs] = useState<Record<number, string>>({})
 
   const handlePaceInputChange = (lapIndex: number, value: string) => {
     // Allow typing freely, just update the input state
@@ -400,6 +400,8 @@ export function WorkoutsDashboard() {
           labels: selectedLabels,
           streams: stream ? { heartrate: stream.heartrate, time: stream.time } : null,
           laps: lapsWithOverrides,
+          description: activity.description || null,
+          private_note: privateNote.trim() || null,
         }),
       })
 
@@ -781,6 +783,14 @@ export function WorkoutsDashboard() {
                                     <>
                                       <h4 className="mb-3 font-medium">Kategori og labels</h4>
                                       
+                                      {/* Description from Strava */}
+                                      {activity.description && (
+                                        <div className="mb-4 rounded-lg bg-muted/50 p-3">
+                                          <label className="mb-1 block text-xs font-medium text-muted-foreground">Beskrivelse fra Strava</label>
+                                          <p className="text-sm text-foreground whitespace-pre-wrap">{activity.description}</p>
+                                        </div>
+                                      )}
+                                      
                                       {/* Category */}
                                       <div className="mb-4">
                                         <label className="mb-2 block text-sm text-muted-foreground">Kategori</label>
@@ -862,6 +872,18 @@ export function WorkoutsDashboard() {
                                             ))}
                                           </div>
                                         )}
+                                      </div>
+
+                                      {/* Private note */}
+                                      <div className="mb-4">
+                                        <label className="mb-1 block text-sm text-muted-foreground">Privat notat (valgfritt)</label>
+                                        <textarea
+                                          placeholder="Legg til et privat notat om økten..."
+                                          value={privateNote}
+                                          onChange={(e) => setPrivateNote(e.target.value)}
+                                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none"
+                                          rows={3}
+                                        />
                                       </div>
 
                                       <div className="flex gap-2">
@@ -971,6 +993,24 @@ function SavedActivityCard({
 
       {isExpanded && (
         <div className="border-t border-border p-4">
+          {/* Description and private note */}
+          {(saved.description || saved.private_note) && (
+            <div className="mb-4 space-y-2">
+              {saved.description && (
+                <div className="rounded-lg bg-muted/50 p-3">
+                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Beskrivelse</label>
+                  <p className="text-sm text-foreground whitespace-pre-wrap">{saved.description}</p>
+                </div>
+              )}
+              {saved.private_note && (
+                <div className="rounded-lg bg-blue-500/10 p-3">
+                  <label className="mb-1 block text-xs font-medium text-blue-600">Privat notat</label>
+                  <p className="text-sm text-foreground whitespace-pre-wrap">{saved.private_note}</p>
+                </div>
+              )}
+            </div>
+          )}
+          
           {laps.length > 0 ? (
             <div className="space-y-2">
               {(() => {
