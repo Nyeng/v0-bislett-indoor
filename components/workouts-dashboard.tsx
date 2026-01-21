@@ -943,9 +943,12 @@ function SavedActivityCard({
         <div className="border-t border-border p-4">
           {laps.length > 0 ? (
             <div className="space-y-2">
-              {laps
-                .filter((lap: AnalyzedLap) => !lap.isWarmup && !lap.isPause && !lap.isCooldown)
-                .map((lap: AnalyzedLap, index: number) => {
+              {(() => {
+                let workLapCounter = 0
+                return laps.map((lap: AnalyzedLap, index: number) => {
+                  const isWorkLap = !lap.isWarmup && !lap.isPause && !lap.isCooldown
+                  if (isWorkLap) workLapCounter++
+                  
                   const stream = saved.streams ? { heartrate: saved.streams.heartrate || null, time: saved.streams.time || null } : undefined
                   const hrData = stream ? getHRDataForLap(lap, stream) : undefined
 
@@ -953,7 +956,7 @@ function SavedActivityCard({
                     <LapCard
                       key={lap.original?.id || index}
                       lap={lap}
-                      lapNumber={index + 1}
+                      lapNumber={isWorkLap ? workLapCounter : undefined}
                       heartrateData={hrData}
                       minHR={minHR}
                       maxHR={maxHR}
@@ -963,10 +966,29 @@ function SavedActivityCard({
                       useRawData={true}
                     />
                   )
-                })}
+                })
+              })()}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Ingen intervalldata tilgjengelig</p>
+            // Simple view for activities without detailed laps (e.g. long runs)
+            <div className="rounded-lg bg-muted/50 p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-medium">{saved.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {saved.distance_total ? `${formatDistance(saved.distance_total)} km` : ""} 
+                    {saved.moving_time ? ` · ${formatTime(saved.moving_time)}` : ""}
+                  </p>
+                </div>
+                {saved.distance_total && saved.moving_time && (
+                  <div className="text-right">
+                    <div className="font-mono text-sm font-semibold">
+                      {formatPace(saved.moving_time / (saved.distance_total / 1000))} /km
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           )}
 
           <div className="mt-4 flex justify-end">

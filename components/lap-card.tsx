@@ -16,11 +16,11 @@ type LapCardProps = {
   useRawData?: boolean
 }
 
-function HeartRateEKG({ data, minHR, maxHR }: { data: number[]; minHR: number; maxHR: number }) {
+function HeartRateEKG({ data, minHR, maxHR, avgHR, peakHR }: { data: number[]; minHR: number; maxHR: number; avgHR: number; peakHR: number }) {
   if (!data || data.length === 0) return null
 
   const width = 100
-  const height = 24
+  const height = 32
   const range = maxHR - minHR || 1
 
   // Downsample to max 60 points for smooth rendering
@@ -41,61 +41,34 @@ function HeartRateEKG({ data, minHR, maxHR }: { data: number[]; minHR: number; m
     path += ` L ${points[i].x} ${points[i].y}`
   }
 
-  // Calculate average for display
-  const avgHR = Math.round(data.reduce((a, b) => a + b, 0) / data.length)
-  const peakHR = Math.max(...data)
-
   return (
-    <div className="mt-2 w-full">
-      <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-1.5">
-          <Heart className="h-3 w-3 text-red-400" />
-          <span className="text-xs text-muted-foreground font-mono">{avgHR}</span>
-          {peakHR !== avgHR && <span className="text-xs text-red-400 font-mono">(↑{peakHR})</span>}
-        </div>
-      </div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-6 md:h-8 lg:h-10" preserveAspectRatio="none">
-        {/* Background grid lines */}
-        <line
-          x1="0"
-          y1={height * 0.25}
-          x2={width}
-          y2={height * 0.25}
-          stroke="currentColor"
-          strokeOpacity="0.1"
-          strokeWidth="0.5"
-        />
-        <line
-          x1="0"
-          y1={height * 0.5}
-          x2={width}
-          y2={height * 0.5}
-          stroke="currentColor"
-          strokeOpacity="0.1"
-          strokeWidth="0.5"
-        />
-        <line
-          x1="0"
-          y1={height * 0.75}
-          x2={width}
-          y2={height * 0.75}
-          stroke="currentColor"
-          strokeOpacity="0.1"
-          strokeWidth="0.5"
-        />
-
-        {/* EKG line */}
-        <path
-          d={path}
-          fill="none"
-          stroke="#ef4444"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          vectorEffect="non-scaling-stroke"
-        />
-      </svg>
-    </div>
+    <svg viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
+      {/* Gradient fill under line */}
+      <defs>
+        <linearGradient id="hrGradient" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ef4444" stopOpacity="0.15" />
+          <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      
+      {/* Fill area under curve */}
+      <path
+        d={`${path} L ${width} ${height} L 0 ${height} Z`}
+        fill="url(#hrGradient)"
+      />
+      
+      {/* EKG line */}
+      <path
+        d={path}
+        fill="none"
+        stroke="#ef4444"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeOpacity="0.6"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   )
 }
 
@@ -153,6 +126,18 @@ export function LapCard({
         ? "text-amber-500"
         : "text-muted-foreground"
 
+  // Compact view for pauses
+  if (lap.isPause) {
+    return (
+      <div className={`rounded-md px-3 py-1.5 ${bgClass} opacity-70`}>
+        <div className="flex items-center gap-2">
+          <Pause className="h-3 w-3 text-sky-500" />
+          <span className="text-xs text-sky-500">{formatTime(lap.original.moving_time)} pause</span>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={`rounded-lg p-3 ${bgClass}`}>
       <div className="flex items-start justify-between">
@@ -160,8 +145,6 @@ export function LapCard({
           <div className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${iconBgClass}`}>
             {lap.isWarmup ? (
               <Flame className="h-4 w-4" />
-            ) : lap.isPause ? (
-              <Pause className="h-4 w-4" />
             ) : lap.isCooldown ? (
               <Wind className="h-4 w-4" />
             ) : (
@@ -173,24 +156,20 @@ export function LapCard({
               <span className="font-medium text-foreground">{formatTime(lap.original.moving_time)}</span>
               {lap.note && <span className={`text-xs ${noteClass}`}>{lap.note}</span>}
             </div>
-            {!lap.isPause && (
-              <div className="text-xs text-muted-foreground">
-                {formatDistance(useRawData ? rawDistance : (lap.original.original_distance || lap.original.distance))} km
-              </div>
-            )}
+            <div className="text-xs text-muted-foreground">
+              {formatDistance(useRawData ? rawDistance : (lap.original.original_distance || lap.original.distance))} km
+            </div>
           </div>
         </div>
-        {!lap.isPause && (
-          <div className="text-right">
-            <div className="flex items-center justify-end gap-1">
-              <span className="font-mono text-sm font-semibold text-foreground">{formatPace(displayPace)} /km</span>
-              {hasOverride && <span className="text-xs text-blue-500" title="Manuelt justert">*</span>}
-            </div>
-            <div className="text-xs text-muted-foreground">{displaySpeed.toFixed(1)} km/t</div>
+        <div className="text-right">
+          <div className="flex items-center justify-end gap-1">
+            <span className="font-mono text-sm font-semibold text-foreground">{formatPace(displayPace)} /km</span>
+            {hasOverride && <span className="text-xs text-blue-500" title="Manuelt justert">*</span>}
           </div>
-        )}
+          <div className="text-xs text-muted-foreground">{displaySpeed.toFixed(1)} km/t</div>
+        </div>
       </div>
-      {heartrateData && heartrateData.length > 0 && !lap.isPause && (
+      {heartrateData && heartrateData.length > 0 && (
         <HeartRateEKG data={heartrateData} minHR={minHR} maxHR={maxHR} />
       )}
     </div>
