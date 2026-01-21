@@ -16,59 +16,62 @@ type LapCardProps = {
   useRawData?: boolean
 }
 
-function HeartRateEKG({ data, minHR, maxHR, avgHR, peakHR }: { data: number[]; minHR: number; maxHR: number; avgHR: number; peakHR: number }) {
+function HeartRateEKG({ data, minHR, maxHR }: { data: number[]; minHR: number; maxHR: number }) {
   if (!data || data.length === 0) return null
 
   const width = 100
-  const height = 32
+  const height = 16
   const range = maxHR - minHR || 1
+  const padding = 1
 
-  // Downsample to max 60 points for smooth rendering
-  const maxPoints = 60
+  // Downsample to max 50 points for smooth rendering
+  const maxPoints = 50
   const step = Math.max(1, Math.floor(data.length / maxPoints))
   const sampledData = data.filter((_, i) => i % step === 0)
 
-  // Create SVG path for EKG-style line
+  // Create SVG path with padding
   const points = sampledData.map((hr, i) => {
     const x = (i / (sampledData.length - 1)) * width
-    const y = height - ((hr - minHR) / range) * height
+    const normalizedY = Math.max(0, Math.min(1, (hr - minHR) / range))
+    const y = padding + (height - 2 * padding) * (1 - normalizedY)
     return { x, y }
   })
 
-  // Create path with sharp peaks (EKG style)
   let path = `M ${points[0]?.x ?? 0} ${points[0]?.y ?? height / 2}`
   for (let i = 1; i < points.length; i++) {
     path += ` L ${points[i].x} ${points[i].y}`
   }
 
+  const avgHR = Math.round(data.reduce((a, b) => a + b, 0) / data.length)
+  const peakHR = Math.max(...data)
+
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="absolute inset-0 w-full h-full" preserveAspectRatio="none">
-      {/* Gradient fill under line */}
-      <defs>
-        <linearGradient id="hrGradient" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ef4444" stopOpacity="0.15" />
-          <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      
-      {/* Fill area under curve */}
-      <path
-        d={`${path} L ${width} ${height} L 0 ${height} Z`}
-        fill="url(#hrGradient)"
-      />
-      
-      {/* EKG line */}
-      <path
-        d={path}
-        fill="none"
-        stroke="#ef4444"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeOpacity="0.6"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
+    <div className="mt-1 flex items-center gap-2">
+      <div className="flex-1 h-4 rounded bg-red-500/5 overflow-hidden">
+        <svg 
+          viewBox={`0 0 ${width} ${height}`} 
+          className="w-full h-full block" 
+          preserveAspectRatio="none"
+          style={{ display: 'block' }}
+        >
+          <path
+            d={path}
+            fill="none"
+            stroke="#ef4444"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeOpacity="0.6"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        <Heart className="h-3 w-3 text-red-400" />
+        <span className="text-xs text-muted-foreground font-mono tabular-nums">{avgHR}</span>
+        {peakHR > avgHR + 5 && <span className="text-xs text-red-400/70 font-mono tabular-nums">/{peakHR}</span>}
+      </div>
+    </div>
   )
 }
 

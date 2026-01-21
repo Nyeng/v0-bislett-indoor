@@ -305,15 +305,40 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setPaceInputs({})
   }
 
-  const handlePaceOverride = (lapIndex: number, paceString: string) => {
-    // Parse mm:ss format
-    const parts = paceString.split(":")
+  const [paceInputs, setPaceInputs] = useState<Record<number, string>>({})
+
+  const handlePaceInputChange = (lapIndex: number, value: string) => {
+    // Allow typing freely, just update the input state
+    setPaceInputs((prev) => ({ ...prev, [lapIndex]: value }))
+    
+    // Try to parse and validate
+    const parts = value.split(":")
     if (parts.length === 2) {
       const mins = Number.parseInt(parts[0], 10)
       const secs = Number.parseInt(parts[1], 10)
-      if (!Number.isNaN(mins) && !Number.isNaN(secs)) {
+      if (!Number.isNaN(mins) && !Number.isNaN(secs) && secs >= 0 && secs < 60) {
+        const totalSeconds = mins * 60 + secs
+        // Validate reasonable pace (2:00 - 10:00 per km)
+        if (totalSeconds >= 120 && totalSeconds <= 600) {
+          setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
+        }
+      }
+    }
+  }
+
+  const handlePaceOverride = (lapIndex: number, value: string) => {
+    // Allow typing freely, just update the input state
+    setPaceInputs((prev) => ({ ...prev, [lapIndex]: value }))
+    
+    // Try to parse and validate
+    const parts = value.split(":")
+    if (parts.length === 2) {
+      const mins = Number.parseInt(parts[0], 10)
+      const secs = Number.parseInt(parts[1], 10)
+      if (!Number.isNaN(mins) && !Number.isNaN(secs) && secs >= 0 && secs < 60) {
         const totalSeconds = mins * 60 + secs
         // Validate reasonable pace (2:00 - 10:00 per km)
         if (totalSeconds >= 120 && totalSeconds <= 600) {
@@ -327,6 +352,16 @@ export function WorkoutsDashboard() {
     const mins = Math.floor(seconds / 60)
     const secs = Math.round(seconds % 60)
     return `${mins}:${secs.toString().padStart(2, "0")}`
+  }
+
+  const isPaceValid = (value: string): boolean => {
+    const parts = value.split(":")
+    if (parts.length !== 2) return false
+    const mins = Number.parseInt(parts[0], 10)
+    const secs = Number.parseInt(parts[1], 10)
+    if (Number.isNaN(mins) || Number.isNaN(secs) || secs < 0 || secs >= 60) return false
+    const total = mins * 60 + secs
+    return total >= 120 && total <= 600
   }
 
   const handleSaveActivity = async (activity: StravaActivity) => {
@@ -377,7 +412,7 @@ export function WorkoutsDashboard() {
       cancelSaving()
       setView("home")
     } catch (err) {
-      setActivitiesError(err instanceof Error ? err.message : "Kunne ikke lagre okt")
+      setActivitiesError(err instanceof Error ? err.message : "Kunne ikke lagre økt")
     } finally {
       setIsSaving(false)
     }
@@ -427,7 +462,7 @@ export function WorkoutsDashboard() {
               Treningslogg
             </h1>
             <p className="text-muted-foreground">
-              Lagre og sammenlign treningsokter over tid. Kategoriser okter og legg til labels for detaljert analyse.
+              Lagre og sammenlign treningsøkter over tid. Kategoriser økter og legg til labels for detaljert analyse.
             </p>
           </div>
 
@@ -435,7 +470,7 @@ export function WorkoutsDashboard() {
           <div className="mb-6 flex flex-wrap gap-3">
             <Button onClick={() => setView("add-workout")} className="gap-2">
               <Plus className="h-4 w-4" />
-              Legg til ny okt
+              Legg til ny økt
             </Button>
             <Link href="/bislett">
               <Button variant="outline" className="gap-2 bg-transparent">
@@ -452,7 +487,7 @@ export function WorkoutsDashboard() {
             </div>
           ) : Object.keys(activitiesByCategory).length > 0 ? (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-foreground">Dine oktkategorier</h2>
+              <h2 className="text-lg font-semibold text-foreground">Dine øktkategorier</h2>
               <div className="space-y-3">
                 {Object.entries(activitiesByCategory).map(([category, categoryActivities]) => (
                   <div 
@@ -470,7 +505,7 @@ export function WorkoutsDashboard() {
                         <div>
                           <span className="font-semibold text-foreground">{category}</span>
                           <p className="text-sm text-muted-foreground">
-                            {categoryActivities.length} okt{categoryActivities.length !== 1 ? "er" : ""}
+                            {categoryActivities.length} økt{categoryActivities.length !== 1 ? "er" : ""}
                           </p>
                         </div>
                       </div>
@@ -500,13 +535,13 @@ export function WorkoutsDashboard() {
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <Activity className="h-6 w-6 text-muted-foreground" />
               </div>
-              <h3 className="font-medium text-foreground">Ingen lagrede okter enda</h3>
+              <h3 className="font-medium text-foreground">Ingen lagrede økter enda</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Legg til din forste okt fra Strava for a komme i gang
+                Legg til din første økt fra Strava for å komme i gang
               </p>
               <Button onClick={() => setView("add-workout")} className="mt-4 gap-2">
                 <Plus className="h-4 w-4" />
-                Legg til okt
+                Legg til økt
               </Button>
             </div>
           )}
@@ -528,9 +563,9 @@ export function WorkoutsDashboard() {
         </button>
 
         <div className="mb-6">
-          <h1 className="mb-2 text-2xl font-bold tracking-tight text-foreground">Legg til ny okt</h1>
+          <h1 className="mb-2 text-2xl font-bold tracking-tight text-foreground">Legg til ny økt</h1>
           <p className="text-sm text-muted-foreground">
-            Hent okter fra Strava eller legg til manuelt med aktivitets-ID
+            Hent økter fra Strava eller legg til manuelt med aktivitets-ID
           </p>
         </div>
 
@@ -543,7 +578,7 @@ export function WorkoutsDashboard() {
               <div>
                 <h3 className="font-semibold text-foreground">Koble til Strava</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Hent dine lopeokter direkte fra Strava
+                  Hent dine løpeøkter direkte fra Strava
                 </p>
               </div>
 
@@ -607,7 +642,7 @@ export function WorkoutsDashboard() {
               <div className="flex items-center gap-2">
                 <StravaLogo className="h-5 w-5" />
                 <span className="text-sm font-medium">
-                  {isTestMode ? "Testmodus" : `${activities.length} siste okter`}
+                  {isTestMode ? "Testmodus" : `${activities.length} siste økter`}
                 </span>
               </div>
               <div className="flex gap-2">
@@ -683,7 +718,7 @@ export function WorkoutsDashboard() {
                               {!saved && !saving && (
                                 <Button onClick={() => startSaving(activity.id)} className="mb-4 gap-2">
                                   <Save className="h-4 w-4" />
-                                  Lagre okt
+                                  Lagre økt
                                 </Button>
                               )}
 
@@ -709,19 +744,21 @@ export function WorkoutsDashboard() {
                                             const overridePace = lapOverrides[idx]
                                             const displayPace = overridePace ?? rawPace
                                             
+                                            const inputValue = paceInputs[idx] ?? formatPaceInput(displayPace)
+                                            const isValid = isPaceValid(inputValue)
+                                            
                                             return (
                                               <div key={lap.original?.id || idx} className="flex items-center gap-3 rounded bg-background/50 p-2">
-                                                <span className="w-8 text-sm font-medium text-muted-foreground">#{idx + 1}</span>
-                                                <span className="text-sm text-muted-foreground">
-                                                  {formatTime(rawTime)} / {formatDistance(rawDistance)}
+                                                <span className="w-6 text-sm font-medium text-muted-foreground">#{idx + 1}</span>
+                                                <span className="text-xs text-muted-foreground flex-1">
+                                                  {formatTime(rawTime)} · {formatDistance(rawDistance)} km
                                                 </span>
-                                                <div className="ml-auto flex items-center gap-2">
-                                                  <span className="text-xs text-muted-foreground">Pace:</span>
+                                                <div className="flex items-center gap-1">
                                                   <Input
-                                                    value={formatPaceInput(displayPace)}
-                                                    onChange={(e) => handlePaceOverride(idx, e.target.value)}
-                                                    className="h-8 w-20 text-center font-mono text-sm"
-                                                    placeholder="m:ss"
+                                                    value={inputValue}
+                                                    onChange={(e) => handlePaceInputChange(idx, e.target.value)}
+                                                    className={`h-7 w-16 text-center font-mono text-sm ${!isValid && inputValue ? "border-destructive" : ""}`}
+                                                    placeholder="4:30"
                                                   />
                                                   <span className="text-xs text-muted-foreground">/km</span>
                                                 </div>
