@@ -20,7 +20,7 @@ import {
 } from "lucide-react"
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
-import { LapCard, GroupSummaryCard } from "@/components/lap-card"
+import { LapCard } from "@/components/lap-card"
 import { useStravaAuth } from "@/hooks/use-strava-auth"
 import {
   type StravaActivity,
@@ -613,7 +613,7 @@ export function WorkoutsDashboard() {
             {/* Add specific activity - now at the top */}
             <div className="rounded-xl border border-border bg-card p-4">
               <p className="mb-2 text-sm font-medium text-foreground">
-                Legg til okt med ID eller URL
+                Legg til økt med ID eller URL
               </p>
               <div className="flex gap-2">
                 <Input
@@ -782,49 +782,42 @@ export function WorkoutsDashboard() {
                                       <h4 className="mb-3 font-medium">Kategori og labels</h4>
                                       
                                       {/* Category */}
-                                      <div className="mb-3">
-                                        <label className="mb-1 block text-sm text-muted-foreground">Kategori</label>
-                                        <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
-                                          <PopoverTrigger asChild>
-                                            <Button variant="outline" className="w-full justify-start bg-transparent">
-                                              {selectedCategory || "Velg eller opprett kategori..."}
-                                            </Button>
-                                          </PopoverTrigger>
-                                          <PopoverContent className="w-64 p-0">
-                                            <Command>
-                                              <CommandInput
-                                                placeholder="Sok eller opprett..."
-                                                value={selectedCategory}
-                                                onValueChange={setSelectedCategory}
-                                              />
-                                              <CommandList>
-                                                <CommandEmpty>
-                                                  <button
-                                                    onClick={() => {
-                                                      setCategoryOpen(false)
-                                                    }}
-                                                    className="w-full p-2 text-left text-sm hover:bg-accent"
-                                                  >
-                                                    Opprett "{selectedCategory}"
-                                                  </button>
-                                                </CommandEmpty>
-                                                <CommandGroup>
-                                                  {savedCategories.map((cat) => (
-                                                    <CommandItem
-                                                      key={cat}
-                                                      onSelect={() => {
-                                                        setSelectedCategory(cat)
-                                                        setCategoryOpen(false)
-                                                      }}
-                                                    >
-                                                      {cat}
-                                                    </CommandItem>
-                                                  ))}
-                                                </CommandGroup>
-                                              </CommandList>
-                                            </Command>
-                                          </PopoverContent>
-                                        </Popover>
+                                      <div className="mb-4">
+                                        <label className="mb-2 block text-sm text-muted-foreground">Kategori</label>
+                                        
+                                        {/* Existing categories as clickable chips */}
+                                        {savedCategories.length > 0 && (
+                                          <div className="flex flex-wrap gap-2 mb-3">
+                                            {savedCategories.map((cat) => (
+                                              <button
+                                                key={cat}
+                                                onClick={() => setSelectedCategory(cat)}
+                                                className={`rounded-full px-3 py-1.5 text-sm transition-colors ${
+                                                  selectedCategory === cat
+                                                    ? "bg-primary text-primary-foreground"
+                                                    : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                                }`}
+                                              >
+                                                {cat}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        )}
+                                        
+                                        {/* Input for new category */}
+                                        <div className="flex gap-2">
+                                          <Input
+                                            placeholder="Skriv ny kategori (f.eks. 6x6min)"
+                                            value={savedCategories.includes(selectedCategory) ? "" : selectedCategory}
+                                            onChange={(e) => setSelectedCategory(e.target.value)}
+                                            className="text-sm"
+                                          />
+                                        </div>
+                                        {selectedCategory && !savedCategories.includes(selectedCategory) && (
+                                          <p className="mt-1 text-xs text-muted-foreground">
+                                            Ny kategori: <span className="font-medium text-foreground">{selectedCategory}</span>
+                                          </p>
+                                        )}
                                       </div>
 
                                       {/* Labels */}
@@ -1053,60 +1046,35 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
   const { minHR, maxHR } = getHRRange(stream?.heartrate || laps)
   let lapCounter = 0
 
+  // Flatten lap groups - we don't show group summaries in add-workout view (that's Bislett-specific)
+  const flatLaps: AnalyzedLap[] = []
+  for (const item of laps) {
+    if (isLapGroup(item)) {
+      flatLaps.push(...item.laps)
+    } else {
+      flatLaps.push(item)
+    }
+  }
+
   return (
     <div className="space-y-2">
-      {laps.map((item, index) => {
-        if (isLapGroup(item)) {
-          const startLapNumber = lapCounter + 1
-          lapCounter += item.laps.length
-          return (
-            <div key={`group-${index}`} className="space-y-1">
-              {item.laps.map((lap, lapIndex) => {
-                const hrData = stream ? getHRDataForLap(lap, stream) : undefined
-                return (
-                  <LapCard
-                    key={lap.original.id}
-                    lap={lap}
-                    lapNumber={startLapNumber + lapIndex}
-                    heartrateData={hrData}
-                    minHR={minHR}
-                    maxHR={maxHR}
-                    formatTime={formatTime}
-                    formatDistance={formatDistance}
-                    formatPace={formatPace}
-                  />
-                )
-              })}
-              <GroupSummaryCard
-                totalTime={item.totalTime}
-                totalDistance={item.totalDistance}
-                lapCount={item.laps.length}
-                avgPacePerKm={item.avgPacePerKm}
-                avgSpeedKmh={item.avgSpeedKmh}
-                formatTime={formatTime}
-                formatDistance={formatDistance}
-                formatPace={formatPace}
-              />
-            </div>
-          )
-        }
+      {flatLaps.map((lap, index) => {
+        const isWorkLap = !lap.isPause && !lap.isWarmup && !lap.isCooldown
+        if (isWorkLap) lapCounter++
 
-        if (!item.isPause && !item.isWarmup && !item.isCooldown) {
-          lapCounter++
-        }
-
-        const hrData = stream ? getHRDataForLap(item, stream) : undefined
+        const hrData = stream ? getHRDataForLap(lap, stream) : undefined
         return (
           <LapCard
-            key={item.original.id}
-            lap={item}
-            lapNumber={item.isPause || item.isWarmup || item.isCooldown ? undefined : lapCounter}
+            key={lap.original.id}
+            lap={lap}
+            lapNumber={isWorkLap ? lapCounter : undefined}
             heartrateData={hrData}
             minHR={minHR}
             maxHR={maxHR}
             formatTime={formatTime}
             formatDistance={formatDistance}
             formatPace={formatPace}
+            useRawData={true}
           />
         )
       })}
