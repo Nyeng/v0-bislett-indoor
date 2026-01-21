@@ -1,5 +1,5 @@
-import { BislettCalculator } from "@/components/bislett-calculator"
+import { WorkoutsDashboard } from "@/components/workouts-dashboard"
 
 export default function Home() {
-  return <BislettCalculator />
+  return <WorkoutsDashboard />
 }

@@ -565,21 +565,38 @@ function ActivityLaps({
           const startLapNumber = lapCounter + 1
           lapCounter += item.laps.length
           return (
-            <GroupSummaryCard
-              key={`group-${index}`}
-              totalRounds={item.totalRounds}
-              totalTime={item.totalTime}
-              totalDistance={item.totalDistance}
-              lapCount={item.laps.length}
-              avgPacePerKm={item.avgPacePerKm}
-              avgSpeedKmh={item.avgSpeedKmh}
-              hasEstimates={item.hasEstimates}
-              minHR={minHR}
-              maxHR={maxHR}
-              formatTime={formatTime}
-              formatDistance={formatDistance}
-              formatPace={formatPace}
-            />
+            <div key={`group-${index}`} className="space-y-1">
+              {item.laps.map((lap, lapIndex) => {
+                const hrData = stream ? getHRDataForLap(lap, stream) : undefined
+                return (
+                  <LapCard
+                    key={lap.original.id}
+                    lap={lap}
+                    lapNumber={startLapNumber + lapIndex}
+                    heartrateData={hrData}
+                    minHR={minHR}
+                    maxHR={maxHR}
+                    formatTime={formatTime}
+                    formatDistance={formatDistance}
+                    formatPace={formatPace}
+                  />
+                )
+              })}
+              <GroupSummaryCard
+                totalRounds={item.totalRounds}
+                totalTime={item.totalTime}
+                totalDistance={item.totalDistance}
+                lapCount={item.laps.length}
+                avgPacePerKm={item.avgPacePerKm}
+                avgSpeedKmh={item.avgSpeedKmh}
+                hasEstimates={item.hasEstimates}
+                minHR={minHR}
+                maxHR={maxHR}
+                formatTime={formatTime}
+                formatDistance={formatDistance}
+                formatPace={formatPace}
+              />
+            </div>
           )
         }
 

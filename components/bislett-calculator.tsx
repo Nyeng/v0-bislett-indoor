@@ -4,8 +4,9 @@ import { useState, useEffect } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Timer, Route, Gauge, Plus, Trash2, Zap, Target, Link2, Flame } from "lucide-react"
+import { Timer, Route, Gauge, Plus, Trash2, Zap, Target, Link2, Flame, ArrowLeft } from "lucide-react"
 import { StravaConnect } from "./strava-connect"
+import Link from "next/link"
 
 const LAP_DISTANCE_METERS = 546.5
 
@@ -209,6 +210,12 @@ export function BislettCalculator() {
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="mx-auto max-w-lg lg:max-w-2xl xl:max-w-3xl">
+        {/* Back link */}
+        <Link href="/" className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" />
+          Tilbake til økter
+        </Link>
+
         {/* Header */}
         <div className="mb-8 text-center">
           <div className="mb-4 inline-flex items-center justify-center rounded-full bg-primary/10 p-3">
