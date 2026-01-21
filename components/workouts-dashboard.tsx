@@ -401,7 +401,7 @@ export function WorkoutsDashboard() {
           streams: stream ? { heartrate: stream.heartrate, time: stream.time } : null,
           laps: lapsWithOverrides,
           description: activity.description || null,
-          private_note: privateNote.trim() || null,
+          private_note: privateNote.trim() || activity.private_note || null,
         }),
       })
 
@@ -874,9 +874,19 @@ export function WorkoutsDashboard() {
                                         )}
                                       </div>
 
-                                      {/* Private note */}
+                                      {/* Private note from Strava */}
+                                      {activity.private_note && (
+                                        <div className="mb-4 rounded-lg bg-blue-500/10 p-3">
+                                          <label className="mb-1 block text-xs font-medium text-blue-600">Privat notat fra Strava</label>
+                                          <p className="text-sm text-foreground whitespace-pre-wrap">{activity.private_note}</p>
+                                        </div>
+                                      )}
+
+                                      {/* Additional private note */}
                                       <div className="mb-4">
-                                        <label className="mb-1 block text-sm text-muted-foreground">Privat notat (valgfritt)</label>
+                                        <label className="mb-1 block text-sm text-muted-foreground">
+                                          {activity.private_note ? "Legg til eget notat (valgfritt)" : "Privat notat (valgfritt)"}
+                                        </label>
                                         <textarea
                                           placeholder="Legg til et privat notat om økten..."
                                           value={privateNote}

@@ -13,6 +13,7 @@ export type StravaActivity = {
   location_city?: string
   average_speed: number
   description?: string
+  private_note?: string
 }
 
 export type LapGroup = {
