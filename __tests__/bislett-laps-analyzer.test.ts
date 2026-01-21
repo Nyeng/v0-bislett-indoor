@@ -12,6 +12,7 @@ describe("analyzeLaps", () => {
     average_heartrate: 150,
     max_heartrate: 165,
     average_speed: 3.03,
+    lap_index: 1,
     ...overrides,
   })
 
@@ -96,5 +97,42 @@ describe("analyzeLaps", () => {
     
     expect(result[0].avgHeartRate).toBeUndefined()
     expect(result[0].maxHeartRate).toBeUndefined()
+  })
+
+  it("correctly identifies pauses in 45/15 interval workouts", () => {
+    // Simulate a 45/15 interval: 45s work, 15s pause pattern
+    const laps = [
+      createLap({ id: 1, moving_time: 500, distance: 1700, average_speed: 3.4, lap_index: 1 }), // Warmup
+      createLap({ id: 2, moving_time: 45, distance: 209, average_speed: 4.65, lap_index: 2 }), // Work
+      createLap({ id: 3, moving_time: 15, distance: 10, average_speed: 0.68, lap_index: 3 }), // Pause (very low distance)
+      createLap({ id: 4, moving_time: 45, distance: 206, average_speed: 4.58, lap_index: 4 }), // Work
+      createLap({ id: 5, moving_time: 15, distance: 75, average_speed: 5.0, lap_index: 5 }), // NOT pause (still running)
+      createLap({ id: 6, moving_time: 45, distance: 136, average_speed: 3.02, lap_index: 6 }), // Work (slow)
+      createLap({ id: 7, moving_time: 15, distance: 31, average_speed: 2.06, lap_index: 7 }), // Pause
+    ]
+    const result = analyzeLaps(laps)
+    
+    // Lap 3 should be pause (10m in 15s = very low)
+    expect(result[2].isPause).toBe(true)
+    // Lap 5 should NOT be pause (75m in 15s = still running at good pace)
+    expect(result[4].isPause).toBe(false)
+    // Lap 7 should be pause (31m in 15s with low speed)
+    expect(result[6].isPause).toBe(true)
+  })
+
+  it("uses workout context for relative pause detection", () => {
+    // Workout with fast intervals - a "slow" lap relative to workout avg should be pause
+    const laps = [
+      createLap({ id: 1, moving_time: 60, distance: 300, average_speed: 5.0, lap_index: 1 }), // Fast work
+      createLap({ id: 2, moving_time: 60, distance: 310, average_speed: 5.17, lap_index: 2 }), // Fast work
+      createLap({ id: 3, moving_time: 60, distance: 100, average_speed: 1.67, lap_index: 3 }), // Slow - pause
+      createLap({ id: 4, moving_time: 60, distance: 305, average_speed: 5.08, lap_index: 4 }), // Fast work
+    ]
+    const result = analyzeLaps(laps)
+    
+    expect(result[0].isPause).toBe(false)
+    expect(result[1].isPause).toBe(false)
+    expect(result[2].isPause).toBe(true)
+    expect(result[3].isPause).toBe(false)
   })
 })

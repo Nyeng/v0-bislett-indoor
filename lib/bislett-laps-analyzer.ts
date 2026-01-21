@@ -66,8 +66,58 @@ export type AnalyzedLap = {
   maxHeartRate?: number
 }
 
-export function isPauseLap(lap: StravaLap): boolean {
-  return lap.average_speed < PAUSE_SPEED_THRESHOLD
+/**
+ * Detects if a lap is a pause based on context of the entire workout.
+ * Uses multiple signals: speed, distance-to-time ratio, and comparison to workout average.
+ */
+export function isPauseLap(lap: StravaLap, workoutContext?: { avgWorkSpeed: number }): boolean {
+  // Very slow speed is always a pause (< 1.67 m/s = slower than 6:00/km)
+  if (lap.average_speed < PAUSE_SPEED_THRESHOLD) {
+    return true
+  }
+  
+  // If we have workout context, use relative comparison
+  if (workoutContext && workoutContext.avgWorkSpeed > 0) {
+    // If speed is less than 50% of avg work speed, likely a pause
+    if (lap.average_speed < workoutContext.avgWorkSpeed * 0.5) {
+      return true
+    }
+  }
+  
+  // Check distance-to-time ratio for short laps
+  // A real work lap of 15s at 4.5 m/s should cover ~67m
+  // A pause of 15s typically covers < 30m
+  if (lap.moving_time <= 20) {
+    const expectedMinDistance = lap.moving_time * 3.0 // At least 3 m/s for work
+    if (lap.distance < expectedMinDistance * 0.5) {
+      return true
+    }
+  }
+  
+  return false
+}
+
+/**
+ * Calculates average speed of work laps in the workout for context
+ */
+export function calculateWorkoutContext(laps: StravaLap[]): { avgWorkSpeed: number } {
+  // First pass: identify likely work laps using basic criteria
+  const likelyWorkLaps = laps.filter((lap, index) => {
+    // Skip first lap if it's long (warmup)
+    if (index === 0 && lap.moving_time > WARMUP_THRESHOLD) return false
+    // Skip very slow laps
+    if (lap.average_speed < PAUSE_SPEED_THRESHOLD) return false
+    // Skip very short laps with low distance (likely pauses)
+    if (lap.moving_time <= 20 && lap.distance < 40) return false
+    return true
+  })
+  
+  if (likelyWorkLaps.length === 0) {
+    return { avgWorkSpeed: 4.0 } // Default ~4:10/km pace
+  }
+  
+  const avgSpeed = likelyWorkLaps.reduce((sum, lap) => sum + lap.average_speed, 0) / likelyWorkLaps.length
+  return { avgWorkSpeed: avgSpeed }
 }
 
 export function isCooldownLap(lap: StravaLap, index: number, totalLaps: number): boolean {
@@ -139,15 +189,16 @@ export function estimateRounds(lap: StravaLap, baseRoundTime: number): RoundEsti
   return { rounds: roundedRounds, confidence: "low" }
 }
 
-export function getWorkLapsForBaseline(laps: StravaLap[]): StravaLap[] {
+export function getWorkLapsForBaseline(laps: StravaLap[], workoutContext?: { avgWorkSpeed: number }): StravaLap[] {
   const firstLap = laps[0]
   const hasWarmup = firstLap && firstLap.moving_time > WARMUP_THRESHOLD
+  const ctx = workoutContext || calculateWorkoutContext(laps)
 
   return laps
     .map((lap, i) => ({ lap, index: i }))
     .filter(({ lap, index }) => {
       if (hasWarmup && index === 0) return false // Skip warmup
-      if (isPauseLap(lap)) return false // Skip pauses
+      if (isPauseLap(lap, ctx)) return false // Skip pauses
       if (isCooldownLap(lap, index, laps.length)) return false // Skip cooldown
       return true
     })
@@ -199,7 +250,9 @@ function createAnalyzedLap(
 export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
   if (laps.length === 0) return []
 
-  const workLapsForBaseline = getWorkLapsForBaseline(laps)
+  // Calculate workout context for smarter pause detection
+  const workoutContext = calculateWorkoutContext(laps)
+  const workLapsForBaseline = getWorkLapsForBaseline(laps, workoutContext)
   const baseRoundTime = findBaselineRoundTime(workLapsForBaseline)
 
   return laps.map((lap, index) => {
@@ -214,8 +267,8 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
       })
     }
 
-    // Check for pause (very slow speed)
-    if (isPauseLap(lap)) {
+    // Check for pause using workout context
+    if (isPauseLap(lap, workoutContext)) {
       return createAnalyzedLap(lap, {
         isPause: true,
         note: "Pause",
