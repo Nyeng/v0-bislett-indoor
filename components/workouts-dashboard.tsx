@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -8,26 +8,26 @@ import {
   Calendar,
   ExternalLink,
   ChevronDown,
-  ChevronUp,
   Plus,
   Save,
   Calculator,
   Tag,
   X,
   Check,
+  Activity,
+  Trash2,
+  ArrowLeft,
 } from "lucide-react"
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard, GroupSummaryCard } from "@/components/lap-card"
 import { useStravaAuth } from "@/hooks/use-strava-auth"
-import { useSessionStore } from "@/hooks/use-session-store"
 import {
   type StravaActivity,
   type LapGroup,
   type HeartRateStream,
   isLapGroup,
 } from "@/lib/strava-types"
-import type { SessionCategory, SessionLabel, SessionLap } from "@/lib/session-types"
 import {
   groupConsecutiveWorkLaps,
   getHRDataForLap,
@@ -56,7 +56,35 @@ import {
 } from "@/components/ui/popover"
 import Link from "next/link"
 
+// Types for saved activities from DB
+type SavedActivityDB = {
+  id: string
+  strava_athlete_id: number
+  strava_activity_id: number
+  name: string | null
+  sport_type: string | null
+  start_date: string
+  elapsed_time: number | null
+  moving_time: number | null
+  distance_total: number | null
+  category: string
+  labels: string[]
+  streams: { heartrate?: number[]; time?: number[] } | null
+  laps: AnalyzedLap[] | null
+  created_at: string
+}
+
 export function WorkoutsDashboard() {
+  // View state
+  const [view, setView] = useState<"home" | "add-workout">("home")
+  
+  // Saved activities from DB
+  const [savedActivities, setSavedActivities] = useState<SavedActivityDB[]>([])
+  const [savedCategories, setSavedCategories] = useState<string[]>([])
+  const [savedLabels, setSavedLabels] = useState<string[]>([])
+  const [isLoadingSaved, setIsLoadingSaved] = useState(true)
+  
+  // Strava activities state
   const [activities, setActivities] = useState<StravaActivity[]>([])
   const [isLoadingActivities, setIsLoadingActivities] = useState(false)
   const [activitiesError, setActivitiesError] = useState<string | null>(null)
@@ -73,20 +101,38 @@ export function WorkoutsDashboard() {
 
   // Session saving state
   const [savingActivity, setSavingActivity] = useState<number | null>(null)
-  const [selectedCategory, setSelectedCategory] = useState<SessionCategory | null>(null)
-  const [selectedLabels, setSelectedLabels] = useState<SessionLabel[]>([])
-  const [newCategoryName, setNewCategoryName] = useState("")
+  const [selectedCategory, setSelectedCategory] = useState<string>("")
+  const [selectedLabels, setSelectedLabels] = useState<string[]>([])
+  const [newLabel, setNewLabel] = useState("")
   const [categoryOpen, setCategoryOpen] = useState(false)
-  const [labelsOpen, setLabelsOpen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  
+  // Saved view state
+  const [expandedSaved, setExpandedSaved] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  const {
-    categories,
-    labels,
-    addCategory,
-    addSession,
-    isActivitySaved,
-    isLoaded: storeLoaded,
-  } = useSessionStore()
+  // Fetch saved activities from DB
+  const fetchSavedActivities = useCallback(async () => {
+    setIsLoadingSaved(true)
+    try {
+      const response = await fetch("/api/saved-activities")
+      if (response.ok) {
+        const data = await response.json()
+        setSavedActivities(data.activities || [])
+        setSavedCategories(data.categories || [])
+        setSavedLabels(data.labels || [])
+      }
+    } catch (err) {
+      console.error("Error fetching saved activities:", err)
+    } finally {
+      setIsLoadingSaved(false)
+    }
+  }, [])
+
+  // Load saved activities on mount
+  useEffect(() => {
+    fetchSavedActivities()
+  }, [fetchSavedActivities])
 
   const fetchActivities = useCallback(async (forceRefresh = false) => {
     if (!forceRefresh) {
@@ -236,95 +282,179 @@ export function WorkoutsDashboard() {
 
   const startSaving = (activityId: number) => {
     setSavingActivity(activityId)
-    setSelectedCategory(null)
+    setSelectedCategory("")
     setSelectedLabels([])
-    setNewCategoryName("")
   }
 
   const cancelSaving = () => {
     setSavingActivity(null)
-    setSelectedCategory(null)
+    setSelectedCategory("")
     setSelectedLabels([])
-    setNewCategoryName("")
   }
 
-  const handleSaveSession = (activity: StravaActivity) => {
-    if (!selectedCategory) return
+  const handleSaveActivity = async (activity: StravaActivity) => {
+    if (!selectedCategory.trim()) return
 
-    const laps = rawActivityLaps[activity.id] || []
-    const workLaps = laps.filter((l) => !l.isWarmup && !l.isPause && !l.isCooldown)
+    setIsSaving(true)
+    try {
+      const laps = rawActivityLaps[activity.id] || []
+      const stream = activityStreams[activity.id]
 
-    const sessionLaps: SessionLap[] = workLaps.map((lap, index) => ({
-      lapNumber: index + 1,
-      time: lap.original.moving_time,
-      distance: lap.bislett_distance || lap.original.distance,
-      pace: lap.pacePerKm,
-      avgHeartRate: lap.avgHeartRate,
-      maxHeartRate: lap.maxHeartRate,
-      isEstimated: lap.confidence !== "high",
-    }))
+      const response = await fetch("/api/saved-activities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          strava_activity_id: activity.id,
+          name: activity.name,
+          sport_type: activity.sport_type,
+          start_date: activity.start_date_local,
+          elapsed_time: activity.elapsed_time,
+          moving_time: activity.moving_time,
+          distance_total: activity.distance,
+          category: selectedCategory.trim(),
+          labels: selectedLabels,
+          streams: stream ? { heartrate: stream.heartrate, time: stream.time } : null,
+          laps: laps,
+        }),
+      })
 
-    const totalDistance = sessionLaps.reduce((sum, l) => sum + l.distance, 0)
-    const totalTime = sessionLaps.reduce((sum, l) => sum + l.time, 0)
-    const avgPace = totalTime / (totalDistance / 1000)
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || "Kunne ikke lagre")
+      }
 
-    addSession({
-      stravaActivityId: activity.id,
-      activityName: activity.name,
-      categoryId: selectedCategory.id,
-      category: selectedCategory,
-      labels: selectedLabels,
-      date: activity.start_date_local,
-      totalDistance,
-      totalTime,
-      avgPace,
-      laps: sessionLaps,
-    })
-
-    cancelSaving()
+      await fetchSavedActivities()
+      cancelSaving()
+      setView("home")
+    } catch (err) {
+      setActivitiesError(err instanceof Error ? err.message : "Kunne ikke lagre okt")
+    } finally {
+      setIsSaving(false)
+    }
   }
 
-  const handleCreateCategory = () => {
-    if (!newCategoryName.trim()) return
-    const newCategory = addCategory(newCategoryName)
-    setSelectedCategory(newCategory)
-    setNewCategoryName("")
-    setCategoryOpen(false)
+  const handleDeleteSaved = async (id: string) => {
+    setDeletingId(id)
+    try {
+      const response = await fetch(`/api/saved-activities/${id}`, { method: "DELETE" })
+      if (response.ok) {
+        setSavedActivities((prev) => prev.filter((a) => a.id !== id))
+      }
+    } catch (err) {
+      console.error("Error deleting:", err)
+    } finally {
+      setDeletingId(null)
+    }
   }
 
-  const toggleLabel = (label: SessionLabel) => {
+  const toggleLabel = (label: string) => {
     setSelectedLabels((prev) =>
-      prev.some((l) => l.id === label.id) ? prev.filter((l) => l.id !== label.id) : [...prev, label],
+      prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label],
     )
   }
+
+  const addNewLabel = () => {
+    if (newLabel.trim() && !selectedLabels.includes(newLabel.trim())) {
+      setSelectedLabels((prev) => [...prev, newLabel.trim()])
+      setNewLabel("")
+    }
+  }
+
+  const isActivitySaved = (stravaId: number) =>
+    savedActivities.some((a) => a.strava_activity_id === stravaId)
 
   const error = authError || activitiesError
   const isLoading = isAuthLoading || isLoadingActivities
 
+  // Home view
+  if (view === "home") {
+    return (
+      <div className="min-h-screen bg-background p-4 md:p-8">
+        <div className="mx-auto max-w-2xl lg:max-w-4xl">
+          {/* Header */}
+          <div className="mb-8">
+            <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+              Treningslogg
+            </h1>
+            <p className="text-muted-foreground">
+              Lagre og sammenlign treningsokter over tid. Kategoriser okter og legg til labels for detaljert analyse.
+            </p>
+          </div>
+
+          {/* Actions */}
+          <div className="mb-6 flex flex-wrap gap-3">
+            <Button onClick={() => setView("add-workout")} className="gap-2">
+              <Plus className="h-4 w-4" />
+              Legg til ny okt
+            </Button>
+            <Link href="/bislett">
+              <Button variant="outline" className="gap-2 bg-transparent">
+                <Calculator className="h-4 w-4" />
+                Bislett-kalkulator
+              </Button>
+            </Link>
+          </div>
+
+          {/* Saved activities */}
+          {isLoadingSaved ? (
+            <div className="flex items-center justify-center py-8">
+              <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : savedActivities.length > 0 ? (
+            <div className="space-y-4">
+              <h2 className="text-lg font-semibold text-foreground">Dine lagrede okter</h2>
+              <div className="space-y-3">
+                {savedActivities.map((saved) => (
+                  <SavedActivityCard
+                    key={saved.id}
+                    saved={saved}
+                    isExpanded={expandedSaved === saved.id}
+                    isDeleting={deletingId === saved.id}
+                    onToggle={() => setExpandedSaved(expandedSaved === saved.id ? null : saved.id)}
+                    onDelete={() => handleDeleteSaved(saved.id)}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-border bg-card/50 p-8 text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+                <Activity className="h-6 w-6 text-muted-foreground" />
+              </div>
+              <h3 className="font-medium text-foreground">Ingen lagrede okter enda</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Legg til din forste okt fra Strava for a komme i gang
+              </p>
+              <Button onClick={() => setView("add-workout")} className="mt-4 gap-2">
+                <Plus className="h-4 w-4" />
+                Legg til okt
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // Add workout view
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="mx-auto max-w-2xl lg:max-w-4xl">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-            Mine treningsøkter
-          </h1>
-          <p className="text-muted-foreground">
-            Hent økter fra Strava, lagre dem med kategorier og labels for å sammenligne over tid
+        <button
+          onClick={() => setView("home")}
+          className="mb-4 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Tilbake
+        </button>
+
+        <div className="mb-6">
+          <h1 className="mb-2 text-2xl font-bold tracking-tight text-foreground">Legg til ny okt</h1>
+          <p className="text-sm text-muted-foreground">
+            Hent okter fra Strava eller legg til manuelt med aktivitets-ID
           </p>
         </div>
 
-        {/* Quick Links */}
-        <div className="mb-6 flex flex-wrap gap-2">
-          <Link href="/bislett">
-            <Button variant="outline" size="sm" className="bg-transparent">
-              <Calculator className="mr-2 h-4 w-4" />
-              Beregn rundetider for Bislett
-            </Button>
-          </Link>
-        </div>
-
-        {/* Not connected view */}
         {!isConnected && !isTestMode ? (
           <div className="rounded-2xl border border-border bg-card p-6">
             <div className="flex flex-col items-center gap-4 text-center">
@@ -334,7 +464,7 @@ export function WorkoutsDashboard() {
               <div>
                 <h3 className="font-semibold text-foreground">Koble til Strava</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Hent dine løpeøkter direkte fra Strava for å lagre og sammenligne
+                  Hent dine lopeokter direkte fra Strava
                 </p>
               </div>
 
@@ -347,12 +477,7 @@ export function WorkoutsDashboard() {
                 {isLoading ? (
                   <>
                     <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                    Venter på Strava...
-                  </>
-                ) : !stravaAuthUrl ? (
-                  <>
-                    <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                    Forbereder...
+                    Venter...
                   </>
                 ) : (
                   <>
@@ -361,28 +486,41 @@ export function WorkoutsDashboard() {
                   </>
                 )}
               </Button>
-
               <button
                 onClick={loadMockData}
-                className="text-xs text-muted-foreground hover:text-foreground underline"
+                className="text-xs text-muted-foreground underline hover:text-foreground"
               >
-                Eller test med eksempeldata
+                Test med eksempeldata
               </button>
             </div>
           </div>
         ) : (
-          /* Connected view */
           <div className="space-y-4">
-            <ConnectionHeader
-              isTestMode={isTestMode}
-              activitiesCount={activities.length}
-              isLoading={isLoading}
-              onRefresh={() => fetchActivities(true)}
-              onDisconnect={() => {
-                disconnect()
-                setIsTestMode(false)
-              }}
-            />
+            <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3">
+              <div className="flex items-center gap-2">
+                <StravaLogo className="h-5 w-5" />
+                <span className="text-sm font-medium">
+                  {isTestMode ? "Testmodus" : `${activities.length} okter`}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                {!isTestMode && (
+                  <Button size="sm" variant="ghost" onClick={() => fetchActivities(true)} disabled={isLoading}>
+                    <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    disconnect()
+                    setIsTestMode(false)
+                  }}
+                >
+                  Koble fra
+                </Button>
+              </div>
+            </div>
 
             {error && (
               <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
@@ -394,155 +532,95 @@ export function WorkoutsDashboard() {
               <div className="flex items-center justify-center py-8">
                 <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
-            ) : activities.length === 0 ? (
-              <EmptyState />
             ) : (
               <div className="space-y-3">
-                <h3 className="text-sm font-medium text-foreground">Dine økter</h3>
-
                 {activities.map((activity) => {
-                  const isSaved = storeLoaded && isActivitySaved(activity.id)
-                  const isSaving = savingActivity === activity.id
-                  const isExpanded = expandedActivity === activity.id
+                  const saved = isActivitySaved(activity.id)
+                  const saving = savingActivity === activity.id
+                  const expanded = expandedActivity === activity.id
                   const laps = activityLaps[activity.id]
                   const stream = activityStreams[activity.id]
 
                   return (
-                    <div
-                      key={activity.id}
-                      className={`rounded-xl border transition-all ${
-                        isExpanded ? "border-primary/50 bg-primary/5" : "border-border bg-card hover:border-primary/30"
-                      }`}
-                    >
+                    <div key={activity.id} className={`rounded-xl border transition-all ${expanded ? "border-primary/50" : "border-border"} bg-card`}>
                       <button
                         onClick={() => selectActivity(activity.id)}
-                        className="flex w-full items-center justify-between p-4 text-left transition-colors hover:bg-muted/30"
+                        className="flex w-full items-center justify-between p-4 text-left"
                       >
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-foreground">{activity.name}</span>
-                            {isSaved && (
-                              <span className="rounded bg-green-500/20 px-1.5 py-0.5 text-[10px] font-medium text-green-500">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-foreground truncate">{activity.name}</span>
+                            {saved && (
+                              <span className="shrink-0 rounded bg-green-500/20 px-1.5 py-0.5 text-xs text-green-600">
                                 Lagret
                               </span>
                             )}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <Calendar className="h-3.5 w-3.5" />
-                              {formatDate(activity.start_date_local)}
-                            </span>
-                            <span>{formatDistance(activity.distance)} km</span>
+                          <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
+                            <span>{formatDate(activity.start_date_local)}</span>
+                            <span>{formatDistance(activity.distance)}</span>
                             <span>{formatTime(activity.moving_time)}</span>
                           </div>
                         </div>
-                        <div className="ml-3 flex items-center gap-2">
-                          {isExpanded ? (
-                            <ChevronUp className="h-5 w-5 text-muted-foreground" />
-                          ) : (
-                            <ChevronDown className="h-5 w-5 text-muted-foreground" />
-                          )}
-                        </div>
+                        <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} />
                       </button>
 
-                      {isExpanded && (
-                        <div className="border-t border-border p-4 space-y-4">
+                      {expanded && (
+                        <div className="border-t border-border p-4">
                           {loadingLaps === activity.id ? (
                             <div className="flex items-center justify-center py-4">
                               <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
                             </div>
                           ) : (
                             <>
-                              {/* Action buttons */}
-                              <div className="flex flex-wrap gap-2">
-                                {!isSaved && !isSaving && (
-                                  <Button
-                                    size="sm"
-                                    onClick={() => startSaving(activity.id)}
-                                    className="gap-2"
-                                  >
-                                    <Save className="h-4 w-4" />
-                                    Lagre økt
-                                  </Button>
-                                )}
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() =>
-                                    setExpandedBislett(expandedBislett === activity.id ? null : activity.id)
-                                  }
-                                  className="gap-2 bg-transparent"
-                                >
-                                  <Calculator className="h-4 w-4" />
-                                  {expandedBislett === activity.id ? "Skjul" : "Beregn"} Bislett-tider
+                              {!saved && !saving && (
+                                <Button onClick={() => startSaving(activity.id)} className="mb-4 gap-2">
+                                  <Save className="h-4 w-4" />
+                                  Lagre okt
                                 </Button>
-                              </div>
+                              )}
 
-                              {/* Saving form */}
-                              {isSaving && (
-                                <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-4">
-                                  <div className="flex items-center justify-between">
-                                    <h4 className="font-medium text-foreground">Lagre økt</h4>
-                                    <Button variant="ghost" size="sm" onClick={cancelSaving}>
-                                      <X className="h-4 w-4" />
-                                    </Button>
-                                  </div>
-
-                                  {/* Category selector */}
-                                  <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">
-                                      Kategori *
-                                    </label>
+                              {saving && (
+                                <div className="mb-4 rounded-lg border border-border bg-muted/50 p-4">
+                                  <h4 className="mb-3 font-medium">Lagre okt</h4>
+                                  
+                                  {/* Category */}
+                                  <div className="mb-3">
+                                    <label className="mb-1 block text-sm text-muted-foreground">Kategori</label>
                                     <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
                                       <PopoverTrigger asChild>
-                                        <Button
-                                          variant="outline"
-                                          role="combobox"
-                                          className="w-full justify-between bg-transparent"
-                                        >
-                                          {selectedCategory?.name || "Velg kategori..."}
-                                          <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                        <Button variant="outline" className="w-full justify-start bg-transparent">
+                                          {selectedCategory || "Velg eller opprett kategori..."}
                                         </Button>
                                       </PopoverTrigger>
-                                      <PopoverContent className="w-full p-0" align="start">
+                                      <PopoverContent className="w-64 p-0">
                                         <Command>
-                                          <CommandInput placeholder="Søk eller opprett kategori..." />
+                                          <CommandInput
+                                            placeholder="Sok eller opprett..."
+                                            value={selectedCategory}
+                                            onValueChange={setSelectedCategory}
+                                          />
                                           <CommandList>
                                             <CommandEmpty>
-                                              <div className="p-2">
-                                                <Input
-                                                  placeholder="Ny kategori (f.eks. 6 x 6 min)"
-                                                  value={newCategoryName}
-                                                  onChange={(e) => setNewCategoryName(e.target.value)}
-                                                  onKeyDown={(e) => e.key === "Enter" && handleCreateCategory()}
-                                                />
-                                                <Button
-                                                  size="sm"
-                                                  onClick={handleCreateCategory}
-                                                  className="mt-2 w-full"
-                                                  disabled={!newCategoryName.trim()}
-                                                >
-                                                  <Plus className="mr-2 h-4 w-4" />
-                                                  Opprett kategori
-                                                </Button>
-                                              </div>
+                                              <button
+                                                onClick={() => {
+                                                  setCategoryOpen(false)
+                                                }}
+                                                className="w-full p-2 text-left text-sm hover:bg-accent"
+                                              >
+                                                Opprett "{selectedCategory}"
+                                              </button>
                                             </CommandEmpty>
                                             <CommandGroup>
-                                              {categories.map((cat) => (
+                                              {savedCategories.map((cat) => (
                                                 <CommandItem
-                                                  key={cat.id}
-                                                  value={cat.name}
+                                                  key={cat}
                                                   onSelect={() => {
                                                     setSelectedCategory(cat)
                                                     setCategoryOpen(false)
                                                   }}
                                                 >
-                                                  <Check
-                                                    className={`mr-2 h-4 w-4 ${
-                                                      selectedCategory?.id === cat.id ? "opacity-100" : "opacity-0"
-                                                    }`}
-                                                  />
-                                                  {cat.name}
+                                                  {cat}
                                                 </CommandItem>
                                               ))}
                                             </CommandGroup>
@@ -552,49 +630,74 @@ export function WorkoutsDashboard() {
                                     </Popover>
                                   </div>
 
-                                  {/* Labels selector */}
-                                  <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">
-                                      Labels (valgfritt)
-                                    </label>
-                                    <div className="flex flex-wrap gap-2">
-                                      {labels.map((label) => {
-                                        const isSelected = selectedLabels.some((l) => l.id === label.id)
-                                        return (
-                                          <button
-                                            key={label.id}
-                                            onClick={() => toggleLabel(label)}
-                                            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                                              isSelected
-                                                ? "bg-primary text-primary-foreground"
-                                                : "bg-muted text-muted-foreground hover:bg-muted/80"
-                                            }`}
-                                          >
-                                            <Tag className="h-3 w-3" />
-                                            {label.name}
-                                          </button>
-                                        )
-                                      })}
+                                  {/* Labels */}
+                                  <div className="mb-3">
+                                    <label className="mb-1 block text-sm text-muted-foreground">Labels</label>
+                                    <div className="flex flex-wrap gap-1 mb-2">
+                                      {savedLabels.map((label) => (
+                                        <button
+                                          key={label}
+                                          onClick={() => toggleLabel(label)}
+                                          className={`rounded px-2 py-1 text-xs transition-colors ${
+                                            selectedLabels.includes(label)
+                                              ? "bg-primary text-primary-foreground"
+                                              : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                          }`}
+                                        >
+                                          {label}
+                                        </button>
+                                      ))}
                                     </div>
+                                    <div className="flex gap-2">
+                                      <Input
+                                        placeholder="Ny label..."
+                                        value={newLabel}
+                                        onChange={(e) => setNewLabel(e.target.value)}
+                                        onKeyDown={(e) => e.key === "Enter" && addNewLabel()}
+                                        className="h-8 text-sm"
+                                      />
+                                      <Button size="sm" variant="outline" onClick={addNewLabel} className="bg-transparent">
+                                        <Plus className="h-4 w-4" />
+                                      </Button>
+                                    </div>
+                                    {selectedLabels.length > 0 && (
+                                      <div className="mt-2 flex flex-wrap gap-1">
+                                        {selectedLabels.map((label) => (
+                                          <span key={label} className="inline-flex items-center gap-1 rounded bg-primary/20 px-2 py-0.5 text-xs text-primary">
+                                            {label}
+                                            <button onClick={() => toggleLabel(label)}>
+                                              <X className="h-3 w-3" />
+                                            </button>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
 
-                                  <Button
-                                    onClick={() => handleSaveSession(activity)}
-                                    disabled={!selectedCategory}
-                                    className="w-full"
-                                  >
-                                    <Save className="mr-2 h-4 w-4" />
-                                    Lagre økt
-                                  </Button>
+                                  <div className="flex gap-2">
+                                    <Button
+                                      onClick={() => handleSaveActivity(activity)}
+                                      disabled={!selectedCategory.trim() || isSaving}
+                                      className="gap-2"
+                                    >
+                                      {isSaving ? (
+                                        <RefreshCw className="h-4 w-4 animate-spin" />
+                                      ) : (
+                                        <Check className="h-4 w-4" />
+                                      )}
+                                      Lagre
+                                    </Button>
+                                    <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
+                                      Avbryt
+                                    </Button>
+                                  </div>
                                 </div>
                               )}
 
-                              {/* Bislett calculation */}
-                              {expandedBislett === activity.id && laps && (
-                                <div className="rounded-lg border border-border bg-muted/30 p-4">
-                                  <h4 className="mb-3 text-sm font-medium text-foreground">
-                                    Bislett-beregning (546,5 m/runde)
-                                  </h4>
+                              {/* Laps */}
+                              {laps && laps.length > 0 && (
+                                <div className="space-y-2">
+                                  <h4 className="text-sm font-medium text-muted-foreground">Intervaller</h4>
                                   <ActivityLaps laps={laps} stream={stream} />
                                 </div>
                               )}
@@ -606,16 +709,34 @@ export function WorkoutsDashboard() {
                   )
                 })}
 
-                <AddSpecificActivity
-                  value={specificActivityId}
-                  onChange={(v) => {
-                    setSpecificActivityId(v)
-                    setSpecificError(null)
-                  }}
-                  onSubmit={fetchSpecificActivity}
-                  isLoading={isLoadingSpecific}
-                  error={specificError}
-                />
+                {/* Add specific activity */}
+                <div className="rounded-xl border border-dashed border-border bg-card/50 p-3">
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">
+                    Finner ikke okten? Legg til manuelt
+                  </p>
+                  <div className="flex gap-2">
+                    <Input
+                      placeholder="Aktivitets-ID eller Strava-URL"
+                      value={specificActivityId}
+                      onChange={(e) => {
+                        setSpecificActivityId(e.target.value)
+                        setSpecificError(null)
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && fetchSpecificActivity()}
+                      className="h-9 text-sm"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={fetchSpecificActivity}
+                      disabled={isLoadingSpecific || !specificActivityId.trim()}
+                      className="h-9 bg-transparent"
+                    >
+                      {isLoadingSpecific ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                    </Button>
+                  </div>
+                  {specificError && <p className="mt-2 text-xs text-destructive">{specificError}</p>}
+                </div>
               </div>
             )}
           </div>
@@ -634,119 +755,105 @@ function StravaLogo({ className }: { className?: string }) {
   )
 }
 
-function ConnectionHeader({
-  isTestMode,
-  activitiesCount,
-  isLoading,
-  onRefresh,
-  onDisconnect,
+function SavedActivityCard({
+  saved,
+  isExpanded,
+  isDeleting,
+  onToggle,
+  onDelete,
 }: {
-  isTestMode: boolean
-  activitiesCount: number
-  isLoading: boolean
-  onRefresh: () => void
-  onDisconnect: () => void
+  saved: SavedActivityDB
+  isExpanded: boolean
+  isDeleting: boolean
+  onToggle: () => void
+  onDelete: () => void
 }) {
+  const { minHR, maxHR } = saved.streams ? getHRRange(saved.streams.heartrate || []) : { minHR: 0, maxHR: 0 }
+  const laps = saved.laps || []
+
   return (
-    <div className="flex items-center justify-between rounded-xl border border-[#fc4c02]/30 bg-[#fc4c02]/5 p-4">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#fc4c02]/20">
-          <StravaLogo className="h-5 w-5" />
+    <div className={`rounded-xl border transition-all ${isExpanded ? "border-primary/50 bg-primary/5" : "border-border bg-card"}`}>
+      <button onClick={onToggle} className="flex w-full items-center justify-between p-4 text-left">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-semibold text-foreground truncate">{saved.name}</span>
+            <span className="shrink-0 rounded bg-primary/20 px-2 py-0.5 text-xs font-medium text-primary">
+              {saved.category}
+            </span>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" />
+              {formatDate(saved.start_date)}
+            </span>
+            {saved.distance_total && <span>{formatDistance(saved.distance_total)}</span>}
+            {saved.moving_time && <span>{formatTime(saved.moving_time)}</span>}
+          </div>
+          {saved.labels.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {saved.labels.map((label) => (
+                <span key={label} className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                  {label}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
-        <div>
-          <p className="text-sm font-medium text-foreground">
-            {isTestMode ? "Strava (Test-modus)" : "Strava tilkoblet"}
-          </p>
-          <p className="text-xs text-muted-foreground">{activitiesCount} løpeaktiviteter funnet</p>
+        <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+      </button>
+
+      {isExpanded && (
+        <div className="border-t border-border p-4">
+          {laps.length > 0 ? (
+            <div className="space-y-2">
+              {laps
+                .filter((lap: AnalyzedLap) => !lap.isWarmup && !lap.isPause && !lap.isCooldown)
+                .map((lap: AnalyzedLap, index: number) => {
+                  const stream = saved.streams ? { heartrate: saved.streams.heartrate || null, time: saved.streams.time || null } : undefined
+                  const hrData = stream ? getHRDataForLap(lap, stream) : undefined
+
+                  return (
+                    <LapCard
+                      key={lap.original?.id || index}
+                      lap={lap}
+                      lapNumber={index + 1}
+                      heartrateData={hrData}
+                      minHR={minHR}
+                      maxHR={maxHR}
+                      formatTime={formatTime}
+                      formatDistance={formatDistance}
+                      formatPace={formatPace}
+                    />
+                  )
+                })}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Ingen intervalldata tilgjengelig</p>
+          )}
+
+          <div className="mt-4 flex justify-end">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete()
+              }}
+              disabled={isDeleting}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              {isDeleting ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              <span className="ml-1">Slett</span>
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="flex gap-2">
-        {!isTestMode && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onRefresh}
-            disabled={isLoading}
-            title="Hent nye aktiviteter fra Strava"
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" onClick={onDisconnect}>
-          {isTestMode ? "Avslutt test" : "Koble fra"}
-        </Button>
-      </div>
+      )}
     </div>
   )
 }
 
-function EmptyState() {
-  return (
-    <div className="rounded-xl border border-border bg-card p-6 text-center">
-      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-        <Calendar className="h-6 w-6 text-muted-foreground" />
-      </div>
-      <p className="font-medium text-foreground">Ingen løpeøkter funnet</p>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Prøv å oppdatere eller sjekk at du har løpeaktiviteter på Strava.
-      </p>
-    </div>
-  )
-}
-
-function AddSpecificActivity({
-  value,
-  onChange,
-  onSubmit,
-  isLoading,
-  error,
-}: {
-  value: string
-  onChange: (v: string) => void
-  onSubmit: () => void
-  isLoading: boolean
-  error: string | null
-}) {
-  return (
-    <div className="rounded-xl border border-dashed border-border bg-card/50 p-3">
-      <p className="mb-2 text-xs font-medium text-muted-foreground">
-        Finner ikke økten din? Legg til manuelt
-      </p>
-      <div className="flex gap-2">
-        <Input
-          type="text"
-          placeholder="Aktivitets-ID eller Strava-URL"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onSubmit()}
-          className="h-9 flex-1 text-sm"
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onSubmit}
-          disabled={isLoading || !value.trim()}
-          className="h-9 bg-transparent"
-        >
-          {isLoading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-        </Button>
-      </div>
-      {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
-      <p className="mt-2 text-[10px] text-muted-foreground">
-        Finn ID-en i Strava-URLen, f.eks. strava.com/activities/<strong>123456789</strong>
-      </p>
-    </div>
-  )
-}
-
-function ActivityLaps({
-  laps,
-  stream,
-}: {
-  laps: (AnalyzedLap | LapGroup)[]
-  stream?: HeartRateStream
-}) {
-  const { minHR, maxHR } = getHRRange(laps)
+function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stream?: HeartRateStream }) {
+  const { minHR, maxHR } = getHRRange(stream?.heartrate || laps)
   let lapCounter = 0
 
   return (
@@ -796,7 +903,6 @@ function ActivityLaps({
         }
 
         const hrData = stream ? getHRDataForLap(item, stream) : undefined
-
         return (
           <LapCard
             key={item.original.id}

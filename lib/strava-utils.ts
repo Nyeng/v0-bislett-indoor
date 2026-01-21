@@ -67,34 +67,52 @@ function createLapGroup(laps: AnalyzedLap[]): LapGroup {
 
 /** Extracts HR data for a specific lap using start/end indices */
 export function getHRDataForLap(
+  lap: AnalyzedLap,
   stream: HeartRateStream | undefined,
-  startIndex: number,
-  endIndex: number,
 ): number[] {
   if (!stream?.heartrate) return []
+  const startIndex = lap.original?.start_index ?? 0
+  const endIndex = lap.original?.end_index ?? 0
   return stream.heartrate.slice(startIndex, endIndex + 1).filter((hr) => hr !== null) as number[]
 }
 
-/** Gets min/max HR range from a list of laps */
-export function getHRRange(laps: (AnalyzedLap | LapGroup)[]): { minHR: number; maxHR: number } {
+/** Gets min/max HR range from a list of laps or raw heartrate array */
+export function getHRRange(
+  lapsOrHeartrate: (AnalyzedLap | LapGroup)[] | number[] | null | undefined
+): { minHR: number; maxHR: number } {
   let minHR = Number.POSITIVE_INFINITY
   let maxHR = 0
 
-  const processLap = (lap: AnalyzedLap) => {
-    if (lap.avgHeartRate) {
-      minHR = Math.min(minHR, lap.avgHeartRate)
-      maxHR = Math.max(maxHR, lap.avgHeartRate)
-    }
-    if (lap.maxHeartRate) {
-      maxHR = Math.max(maxHR, lap.maxHeartRate)
-    }
+  // Handle raw heartrate array
+  if (!lapsOrHeartrate || lapsOrHeartrate.length === 0) {
+    return { minHR: 100, maxHR: 200 }
   }
 
-  for (const item of laps) {
-    if (isLapGroup(item)) {
-      item.laps.forEach(processLap)
-    } else {
-      processLap(item)
+  // Check if it's a raw heartrate array (array of numbers)
+  if (typeof lapsOrHeartrate[0] === "number") {
+    const hrArray = lapsOrHeartrate as number[]
+    minHR = Math.min(...hrArray.filter(hr => hr > 0))
+    maxHR = Math.max(...hrArray)
+  } else {
+    // It's an array of laps
+    const laps = lapsOrHeartrate as (AnalyzedLap | LapGroup)[]
+    
+    const processLap = (lap: AnalyzedLap) => {
+      if (lap.avgHeartRate) {
+        minHR = Math.min(minHR, lap.avgHeartRate)
+        maxHR = Math.max(maxHR, lap.avgHeartRate)
+      }
+      if (lap.maxHeartRate) {
+        maxHR = Math.max(maxHR, lap.maxHeartRate)
+      }
+    }
+
+    for (const item of laps) {
+      if (isLapGroup(item)) {
+        item.laps.forEach(processLap)
+      } else {
+        processLap(item)
+      }
     }
   }
 
