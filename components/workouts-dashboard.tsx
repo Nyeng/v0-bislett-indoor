@@ -101,11 +101,13 @@ export function WorkoutsDashboard() {
 
   // Session saving state
   const [savingActivity, setSavingActivity] = useState<number | null>(null)
+  const [saveStep, setSaveStep] = useState<"edit-pace" | "category">("edit-pace")
   const [selectedCategory, setSelectedCategory] = useState<string>("")
   const [selectedLabels, setSelectedLabels] = useState<string[]>([])
   const [newLabel, setNewLabel] = useState("")
   const [categoryOpen, setCategoryOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [lapOverrides, setLapOverrides] = useState<Record<number, number>>({})
   
   // Saved view state
   const [expandedSaved, setExpandedSaved] = useState<string | null>(null)
@@ -282,14 +284,40 @@ export function WorkoutsDashboard() {
 
   const startSaving = (activityId: number) => {
     setSavingActivity(activityId)
+    setSaveStep("edit-pace")
     setSelectedCategory("")
     setSelectedLabels([])
+    setLapOverrides({})
   }
 
   const cancelSaving = () => {
     setSavingActivity(null)
+    setSaveStep("edit-pace")
     setSelectedCategory("")
     setSelectedLabels([])
+    setLapOverrides({})
+  }
+
+  const handlePaceOverride = (lapIndex: number, paceString: string) => {
+    // Parse mm:ss format
+    const parts = paceString.split(":")
+    if (parts.length === 2) {
+      const mins = Number.parseInt(parts[0], 10)
+      const secs = Number.parseInt(parts[1], 10)
+      if (!Number.isNaN(mins) && !Number.isNaN(secs)) {
+        const totalSeconds = mins * 60 + secs
+        // Validate reasonable pace (2:00 - 10:00 per km)
+        if (totalSeconds >= 120 && totalSeconds <= 600) {
+          setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
+        }
+      }
+    }
+  }
+
+  const formatPaceInput = (seconds: number): string => {
+    const mins = Math.floor(seconds / 60)
+    const secs = Math.round(seconds % 60)
+    return `${mins}:${secs.toString().padStart(2, "0")}`
   }
 
   const handleSaveActivity = async (activity: StravaActivity) => {
@@ -299,6 +327,19 @@ export function WorkoutsDashboard() {
     try {
       const laps = rawActivityLaps[activity.id] || []
       const stream = activityStreams[activity.id]
+
+      // Apply pace overrides to work laps
+      let workLapIndex = 0
+      const lapsWithOverrides = laps.map((lap) => {
+        if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
+          const override = lapOverrides[workLapIndex]
+          workLapIndex++
+          if (override !== undefined) {
+            return { ...lap, overridePacePerKm: override }
+          }
+        }
+        return lap
+      })
 
       const response = await fetch("/api/saved-activities", {
         method: "POST",
@@ -314,7 +355,7 @@ export function WorkoutsDashboard() {
           category: selectedCategory.trim(),
           labels: selectedLabels,
           streams: stream ? { heartrate: stream.heartrate, time: stream.time } : null,
-          laps: laps,
+          laps: lapsWithOverrides,
         }),
       })
 
@@ -610,115 +651,173 @@ export function WorkoutsDashboard() {
 
                               {saving && (
                                 <div className="mb-4 rounded-lg border border-border bg-muted/50 p-4">
-                                  <h4 className="mb-3 font-medium">Lagre okt</h4>
-                                  
-                                  {/* Category */}
-                                  <div className="mb-3">
-                                    <label className="mb-1 block text-sm text-muted-foreground">Kategori</label>
-                                    <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
-                                      <PopoverTrigger asChild>
-                                        <Button variant="outline" className="w-full justify-start bg-transparent">
-                                          {selectedCategory || "Velg eller opprett kategori..."}
-                                        </Button>
-                                      </PopoverTrigger>
-                                      <PopoverContent className="w-64 p-0">
-                                        <Command>
-                                          <CommandInput
-                                            placeholder="Sok eller opprett..."
-                                            value={selectedCategory}
-                                            onValueChange={setSelectedCategory}
-                                          />
-                                          <CommandList>
-                                            <CommandEmpty>
-                                              <button
-                                                onClick={() => {
-                                                  setCategoryOpen(false)
-                                                }}
-                                                className="w-full p-2 text-left text-sm hover:bg-accent"
-                                              >
-                                                Opprett "{selectedCategory}"
-                                              </button>
-                                            </CommandEmpty>
-                                            <CommandGroup>
-                                              {savedCategories.map((cat) => (
-                                                <CommandItem
-                                                  key={cat}
-                                                  onSelect={() => {
-                                                    setSelectedCategory(cat)
-                                                    setCategoryOpen(false)
-                                                  }}
-                                                >
-                                                  {cat}
-                                                </CommandItem>
-                                              ))}
-                                            </CommandGroup>
-                                          </CommandList>
-                                        </Command>
-                                      </PopoverContent>
-                                    </Popover>
-                                  </div>
-
-                                  {/* Labels */}
-                                  <div className="mb-3">
-                                    <label className="mb-1 block text-sm text-muted-foreground">Labels</label>
-                                    <div className="flex flex-wrap gap-1 mb-2">
-                                      {savedLabels.map((label) => (
-                                        <button
-                                          key={label}
-                                          onClick={() => toggleLabel(label)}
-                                          className={`rounded px-2 py-1 text-xs transition-colors ${
-                                            selectedLabels.includes(label)
-                                              ? "bg-primary text-primary-foreground"
-                                              : "bg-muted text-muted-foreground hover:bg-muted/80"
-                                          }`}
-                                        >
-                                          {label}
-                                        </button>
-                                      ))}
-                                    </div>
-                                    <div className="flex gap-2">
-                                      <Input
-                                        placeholder="Ny label..."
-                                        value={newLabel}
-                                        onChange={(e) => setNewLabel(e.target.value)}
-                                        onKeyDown={(e) => e.key === "Enter" && addNewLabel()}
-                                        className="h-8 text-sm"
-                                      />
-                                      <Button size="sm" variant="outline" onClick={addNewLabel} className="bg-transparent">
-                                        <Plus className="h-4 w-4" />
-                                      </Button>
-                                    </div>
-                                    {selectedLabels.length > 0 && (
-                                      <div className="mt-2 flex flex-wrap gap-1">
-                                        {selectedLabels.map((label) => (
-                                          <span key={label} className="inline-flex items-center gap-1 rounded bg-primary/20 px-2 py-0.5 text-xs text-primary">
-                                            {label}
-                                            <button onClick={() => toggleLabel(label)}>
-                                              <X className="h-3 w-3" />
-                                            </button>
-                                          </span>
-                                        ))}
+                                  {saveStep === "edit-pace" ? (
+                                    <>
+                                      <h4 className="mb-1 font-medium">Rediger pace for intervaller</h4>
+                                      <p className="mb-3 text-xs text-muted-foreground">
+                                        Overstyr pace hvis Strava-data ikke stemmer
+                                      </p>
+                                      
+                                      <div className="space-y-2 mb-4">
+                                        {(() => {
+                                          const rawLaps = rawActivityLaps[activity.id] || []
+                                          const workLaps = rawLaps.filter(
+                                            (lap) => !lap.isWarmup && !lap.isPause && !lap.isCooldown
+                                          )
+                                          return workLaps.map((lap, idx) => {
+                                            const rawDistance = lap.original?.original_distance || lap.original?.distance || 0
+                                            const rawTime = lap.original?.moving_time || 0
+                                            const rawPace = rawDistance > 0 ? rawTime / (rawDistance / 1000) : 0
+                                            const overridePace = lapOverrides[idx]
+                                            const displayPace = overridePace ?? rawPace
+                                            
+                                            return (
+                                              <div key={lap.original?.id || idx} className="flex items-center gap-3 rounded bg-background/50 p-2">
+                                                <span className="w-8 text-sm font-medium text-muted-foreground">#{idx + 1}</span>
+                                                <span className="text-sm text-muted-foreground">
+                                                  {formatTime(rawTime)} / {formatDistance(rawDistance)}
+                                                </span>
+                                                <div className="ml-auto flex items-center gap-2">
+                                                  <span className="text-xs text-muted-foreground">Pace:</span>
+                                                  <Input
+                                                    value={formatPaceInput(displayPace)}
+                                                    onChange={(e) => handlePaceOverride(idx, e.target.value)}
+                                                    className="h-8 w-20 text-center font-mono text-sm"
+                                                    placeholder="m:ss"
+                                                  />
+                                                  <span className="text-xs text-muted-foreground">/km</span>
+                                                </div>
+                                              </div>
+                                            )
+                                          })
+                                        })()}
                                       </div>
-                                    )}
-                                  </div>
+                                      
+                                      <div className="flex gap-2">
+                                        <Button onClick={() => setSaveStep("category")} className="gap-2">
+                                          Neste
+                                        </Button>
+                                        <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
+                                          Avbryt
+                                        </Button>
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <h4 className="mb-3 font-medium">Kategori og labels</h4>
+                                      
+                                      {/* Category */}
+                                      <div className="mb-3">
+                                        <label className="mb-1 block text-sm text-muted-foreground">Kategori</label>
+                                        <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
+                                          <PopoverTrigger asChild>
+                                            <Button variant="outline" className="w-full justify-start bg-transparent">
+                                              {selectedCategory || "Velg eller opprett kategori..."}
+                                            </Button>
+                                          </PopoverTrigger>
+                                          <PopoverContent className="w-64 p-0">
+                                            <Command>
+                                              <CommandInput
+                                                placeholder="Sok eller opprett..."
+                                                value={selectedCategory}
+                                                onValueChange={setSelectedCategory}
+                                              />
+                                              <CommandList>
+                                                <CommandEmpty>
+                                                  <button
+                                                    onClick={() => {
+                                                      setCategoryOpen(false)
+                                                    }}
+                                                    className="w-full p-2 text-left text-sm hover:bg-accent"
+                                                  >
+                                                    Opprett "{selectedCategory}"
+                                                  </button>
+                                                </CommandEmpty>
+                                                <CommandGroup>
+                                                  {savedCategories.map((cat) => (
+                                                    <CommandItem
+                                                      key={cat}
+                                                      onSelect={() => {
+                                                        setSelectedCategory(cat)
+                                                        setCategoryOpen(false)
+                                                      }}
+                                                    >
+                                                      {cat}
+                                                    </CommandItem>
+                                                  ))}
+                                                </CommandGroup>
+                                              </CommandList>
+                                            </Command>
+                                          </PopoverContent>
+                                        </Popover>
+                                      </div>
 
-                                  <div className="flex gap-2">
-                                    <Button
-                                      onClick={() => handleSaveActivity(activity)}
-                                      disabled={!selectedCategory.trim() || isSaving}
-                                      className="gap-2"
-                                    >
-                                      {isSaving ? (
-                                        <RefreshCw className="h-4 w-4 animate-spin" />
-                                      ) : (
-                                        <Check className="h-4 w-4" />
-                                      )}
-                                      Lagre
-                                    </Button>
-                                    <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
-                                      Avbryt
-                                    </Button>
-                                  </div>
+                                      {/* Labels */}
+                                      <div className="mb-3">
+                                        <label className="mb-1 block text-sm text-muted-foreground">Labels</label>
+                                        <div className="flex flex-wrap gap-1 mb-2">
+                                          {savedLabels.map((label) => (
+                                            <button
+                                              key={label}
+                                              onClick={() => toggleLabel(label)}
+                                              className={`rounded px-2 py-1 text-xs transition-colors ${
+                                                selectedLabels.includes(label)
+                                                  ? "bg-primary text-primary-foreground"
+                                                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+                                              }`}
+                                            >
+                                              {label}
+                                            </button>
+                                          ))}
+                                        </div>
+                                        <div className="flex gap-2">
+                                          <Input
+                                            placeholder="Ny label..."
+                                            value={newLabel}
+                                            onChange={(e) => setNewLabel(e.target.value)}
+                                            onKeyDown={(e) => e.key === "Enter" && addNewLabel()}
+                                            className="h-8 text-sm"
+                                          />
+                                          <Button size="sm" variant="outline" onClick={addNewLabel} className="bg-transparent">
+                                            <Plus className="h-4 w-4" />
+                                          </Button>
+                                        </div>
+                                        {selectedLabels.length > 0 && (
+                                          <div className="mt-2 flex flex-wrap gap-1">
+                                            {selectedLabels.map((label) => (
+                                              <span key={label} className="inline-flex items-center gap-1 rounded bg-primary/20 px-2 py-0.5 text-xs text-primary">
+                                                {label}
+                                                <button onClick={() => toggleLabel(label)}>
+                                                  <X className="h-3 w-3" />
+                                                </button>
+                                              </span>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <div className="flex gap-2">
+                                        <Button
+                                          onClick={() => handleSaveActivity(activity)}
+                                          disabled={!selectedCategory.trim() || isSaving}
+                                          className="gap-2"
+                                        >
+                                          {isSaving ? (
+                                            <RefreshCw className="h-4 w-4 animate-spin" />
+                                          ) : (
+                                            <Check className="h-4 w-4" />
+                                          )}
+                                          Lagre
+                                        </Button>
+                                        <Button variant="outline" onClick={() => setSaveStep("edit-pace")} className="bg-transparent">
+                                          Tilbake
+                                        </Button>
+                                        <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
+                                          Avbryt
+                                        </Button>
+                                      </div>
+                                    </>
+                                  )}
                                 </div>
                               )}
 

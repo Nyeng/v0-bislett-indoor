@@ -118,10 +118,16 @@ export function LapCard({
   const rawPacePerKm = rawDistance > 0 ? rawTime / (rawDistance / 1000) : 0
   const rawSpeedKmh = rawTime > 0 ? (rawDistance / 1000) / (rawTime / 3600) : 0
   
-  // Use raw or Bislett data based on prop
+  // Check for override pace (user-corrected value)
+  const overridePace = (lap as AnalyzedLap & { overridePacePerKm?: number }).overridePacePerKm
+  const hasOverride = overridePace !== undefined && overridePace > 0
+  
+  // Use override > raw > Bislett data based on availability
   const displayDistance = useRawData ? rawDistance : lap.bislett_distance
-  const displayPace = useRawData ? rawPacePerKm : lap.pacePerKm
-  const displaySpeed = useRawData ? rawSpeedKmh : lap.speedKmh
+  const displayPace = hasOverride ? overridePace : (useRawData ? rawPacePerKm : lap.pacePerKm)
+  const displaySpeed = hasOverride 
+    ? 60 / (overridePace / 60) // Convert pace to speed
+    : (useRawData ? rawSpeedKmh : lap.speedKmh)
 
   const bgClass = lap.isWarmup
     ? "bg-amber-500/10 border border-amber-500/20"
@@ -186,7 +192,10 @@ export function LapCard({
         </div>
         {!lap.isPause && (
           <div className="text-right">
-            <div className="font-mono text-sm font-semibold text-foreground">{formatPace(displayPace)} /km</div>
+            <div className="flex items-center justify-end gap-1">
+              <span className="font-mono text-sm font-semibold text-foreground">{formatPace(displayPace)} /km</span>
+              {hasOverride && <span className="text-xs text-blue-500" title="Manuelt justert">*</span>}
+            </div>
             <div className="text-xs text-muted-foreground">{displaySpeed.toFixed(1)} km/t</div>
           </div>
         )}
