@@ -461,10 +461,10 @@ export function WorkoutsDashboard() {
           {/* Header */}
           <div className="mb-8">
             <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-              Treningslogg
+             That Workout
             </h1>
             <p className="text-muted-foreground">
-              Lagre og sammenlign treningsøkter over tid. Kategoriser økter og legg til labels for detaljert analyse.
+              Save and compare workouts over time. Categorize sessions and add labels for detailed analysis.
             </p>
           </div>
 
@@ -472,12 +472,12 @@ export function WorkoutsDashboard() {
           <div className="mb-6 flex flex-wrap gap-3">
             <Button onClick={() => setView("add-workout")} className="gap-2">
               <Plus className="h-4 w-4" />
-              Legg til ny økt
+              Add workout
             </Button>
             <Link href="/bislett">
               <Button variant="outline" className="gap-2 bg-transparent">
                 <Calculator className="h-4 w-4" />
-                Bislett-kalkulator
+                Bislett-calculator
               </Button>
             </Link>
           </div>
@@ -489,7 +489,7 @@ export function WorkoutsDashboard() {
             </div>
           ) : Object.keys(activitiesByCategory).length > 0 ? (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-foreground">Dine øktkategorier</h2>
+              <h2 className="text-lg font-semibold text-foreground">Your workouts</h2>
               <div className="space-y-3">
                 {Object.entries(activitiesByCategory).map(([category, categoryActivities]) => (
                   <div 
@@ -537,13 +537,13 @@ export function WorkoutsDashboard() {
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <Activity className="h-6 w-6 text-muted-foreground" />
               </div>
-              <h3 className="font-medium text-foreground">Ingen lagrede økter enda</h3>
+              <h3 className="font-medium text-foreground">No workouts saved yet</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Legg til din første økt fra Strava for å komme i gang
+                Add workout from Strava to get started
               </p>
               <Button onClick={() => setView("add-workout")} className="mt-4 gap-2">
                 <Plus className="h-4 w-4" />
-                Legg til økt
+                Add workout
               </Button>
             </div>
           )}
