@@ -464,7 +464,7 @@ export function WorkoutsDashboard() {
              That Workout
             </h1>
             <p className="text-muted-foreground">
-              Lagre og sammenlign treningsøkter over tid. Kategoriser økter og legg til labels for detaljert analyse.
+              Save and compare workouts over time. Categorize sessions and add labels for detailed analysis.
             </p>
           </div>
 
@@ -472,12 +472,12 @@ export function WorkoutsDashboard() {
           <div className="mb-6 flex flex-wrap gap-3">
             <Button onClick={() => setView("add-workout")} className="gap-2">
               <Plus className="h-4 w-4" />
-              Legg til ny økt
+              Add workout
             </Button>
             <Link href="/bislett">
               <Button variant="outline" className="gap-2 bg-transparent">
                 <Calculator className="h-4 w-4" />
-                Bislett-kalkulator
+                Bislett-calculator
               </Button>
             </Link>
           </div>
