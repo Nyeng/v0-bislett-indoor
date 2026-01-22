@@ -39,9 +39,9 @@ describe("analyzeLaps", () => {
 
   it("identifies pause laps (short duration, low distance)", () => {
     const laps = [
-      createLap({ id: 1, moving_time: 360, distance: 1000 }), // Work lap
-      createLap({ id: 2, moving_time: 90, distance: 50 }), // Pause
-      createLap({ id: 3, moving_time: 360, distance: 1000 }), // Work lap
+      createLap({ id: 1, moving_time: 360, distance: 1000, average_speed: 1000 / 360 }), // Work lap
+      createLap({ id: 2, moving_time: 90, distance: 50, average_speed: 50 / 90 }), // Pause
+      createLap({ id: 3, moving_time: 360, distance: 1000, average_speed: 1000 / 360 }), // Work lap
     ]
     const result = analyzeLaps(laps)
     
