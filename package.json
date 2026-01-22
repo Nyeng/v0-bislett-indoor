@@ -6,7 +6,9 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "eslint .",
-    "start": "next start"
+    "start": "next start",
+    "test": "vitest",
+    "test:ci": "vitest run --reporter=default --reporter=junit --outputFile=test-results.xml"
   },
   "dependencies": {
     "@edge-runtime/vm": "latest",
