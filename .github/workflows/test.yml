@@ -40,9 +40,8 @@ jobs:
 
       - name: Publish test results
         if: always()
+        continue-on-error: true
         uses: EnricoMi/publish-unit-test-result-action@v2
         with:
           files: test-results.xml
           check_name: 'Vitest Test Results'
-          comment_mode: create new
-          report_individual_runs: true
