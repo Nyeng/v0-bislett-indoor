@@ -28,7 +28,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: "Ingen tilgang" }, { status: 403 })
     }
 
-    return NextResponse.json(activity)
+    const response = NextResponse.json(activity)
+    // Cache individual activity lookups
+    response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600')
+    return response
   } catch (error) {
     console.error("Error fetching saved activity:", error)
     return NextResponse.json({ error: "Kunne ikke hente økt" }, { status: 500 })

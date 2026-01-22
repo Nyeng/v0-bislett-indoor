@@ -166,6 +166,16 @@ E2E tests demonstrate real workout structures and validate the analyzer's behavi
    psql -d bislett_indoor -f scripts/002-fix-strava-tokens-column.sql
    psql -d bislett_indoor -f scripts/003-create-saved-activities.sql
    psql -d bislett_indoor -f scripts/004-add-description-fields.sql
+   psql -d bislett_indoor -f scripts/005-add-start-date-index.sql
+   ```
+   
+   **For production** (e.g., Neon database):
+   ```bash
+   # Using production DATABASE_URL from your environment
+   psql $DATABASE_URL -f scripts/005-add-start-date-index.sql
+   
+   # Or if using Neon CLI
+   neonctl sql execute --project <project-id> --database <database-name> < scripts/005-add-start-date-index.sql
    ```
 
 5. **Start development server**:

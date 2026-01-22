@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { getTokenById } from "@/lib/strava-token-service"
-import { getSavedActivities, saveActivity, getCategories, getLabels } from "@/lib/saved-activities-service"
+import { getSavedActivitiesLightweight, saveActivity, getCategories, getLabels } from "@/lib/saved-activities-service"
+
+export const revalidate = 60 // Revalidate every 60 seconds
 
 export async function GET() {
   try {
@@ -17,13 +19,20 @@ export async function GET() {
       return NextResponse.json({ error: "Ugyldig sesjon" }, { status: 401 })
     }
 
+    // Use lightweight query - excludes heavy streams and laps JSONB fields
+    // These are only loaded when viewing a specific activity
     const [activities, categories, labels] = await Promise.all([
-      getSavedActivities(token.strava_athlete_id),
+      getSavedActivitiesLightweight(token.strava_athlete_id),
       getCategories(token.strava_athlete_id),
       getLabels(token.strava_athlete_id),
     ])
 
-    return NextResponse.json({ activities, categories, labels })
+    const response = NextResponse.json({ activities, categories, labels })
+    
+    // Add cache headers for client-side caching
+    response.headers.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
+    
+    return response
   } catch (error) {
     console.error("Error fetching saved activities:", error)
     return NextResponse.json({ error: "Kunne ikke hente lagrede økter" }, { status: 500 })

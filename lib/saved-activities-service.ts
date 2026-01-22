@@ -22,6 +22,9 @@ export type SavedActivity = {
   updated_at: string
 }
 
+/**
+ * Get saved activities with full data (including streams and laps)
+ */
 export async function getSavedActivities(athleteId: number): Promise<SavedActivity[]> {
   const result = await sql`
     SELECT * FROM saved_activities
@@ -29,6 +32,25 @@ export async function getSavedActivities(athleteId: number): Promise<SavedActivi
     ORDER BY start_date DESC
   `
   return result as SavedActivity[]
+}
+
+/**
+ * Get lightweight saved activities (without heavy JSONB fields)
+ * Use this for list views to improve performance
+ * Limits to 100 most recent activities to prevent slow queries
+ */
+export async function getSavedActivitiesLightweight(athleteId: number, limit = 100): Promise<Omit<SavedActivity, 'streams' | 'laps'>[]> {
+  const result = await sql`
+    SELECT 
+      id, strava_athlete_id, strava_activity_id, name, sport_type, start_date,
+      elapsed_time, moving_time, distance_total, category, labels,
+      description, private_note, created_at, updated_at
+    FROM saved_activities
+    WHERE strava_athlete_id = ${athleteId}
+    ORDER BY start_date DESC
+    LIMIT ${limit}
+  `
+  return result as Omit<SavedActivity, 'streams' | 'laps'>[]
 }
 
 export async function getSavedActivityById(id: string): Promise<SavedActivity | null> {
@@ -110,4 +132,16 @@ export async function getLabels(athleteId: number): Promise<string[]> {
     ORDER BY label
   `
   return result.map((r) => r.label as string)
+}
+
+/**
+ * Get only metadata (categories and labels) without activities
+ * Useful for fast initial loads
+ */
+export async function getMetadataOnly(athleteId: number): Promise<{ categories: string[]; labels: string[] }> {
+  const [categories, labels] = await Promise.all([
+    getCategories(athleteId),
+    getLabels(athleteId),
+  ])
+  return { categories, labels }
 }

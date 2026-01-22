@@ -69,9 +69,12 @@ type SavedActivityDB = {
   distance_total: number | null
   category: string
   labels: string[]
-  streams: { heartrate?: number[]; time?: number[] } | null
-  laps: AnalyzedLap[] | null
+  streams?: { heartrate?: number[]; time?: number[] } | null // Optional - lazy loaded
+  laps?: AnalyzedLap[] | null // Optional - lazy loaded
+  description?: string | null
+  private_note?: string | null
   created_at: string
+  updated_at?: string
 }
 
 export function WorkoutsDashboard() {
@@ -115,6 +118,7 @@ export function WorkoutsDashboard() {
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
   const [expandedSaved, setExpandedSaved] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [loadingFullActivity, setLoadingFullActivity] = useState<string | null>(null)
   
   // Group saved activities by category
   const activitiesByCategory = savedActivities.reduce((acc, activity) => {
@@ -124,11 +128,14 @@ export function WorkoutsDashboard() {
     return acc
   }, {} as Record<string, SavedActivityDB[]>)
 
-  // Fetch saved activities from DB
+  // Fetch saved activities from DB (lightweight - without streams/laps)
   const fetchSavedActivities = useCallback(async () => {
     setIsLoadingSaved(true)
     try {
-      const response = await fetch("/api/saved-activities")
+      const response = await fetch("/api/saved-activities", {
+        // Use cache for faster loads
+        next: { revalidate: 60 }
+      })
       if (response.ok) {
         const data = await response.json()
         setSavedActivities(data.activities || [])
@@ -141,6 +148,30 @@ export function WorkoutsDashboard() {
       setIsLoadingSaved(false)
     }
   }, [])
+
+  // Lazy load full activity data (with streams/laps) when expanded
+  const loadFullActivityData = useCallback(async (activityId: string) => {
+    // Check if we already have full data
+    const existing = savedActivities.find(a => a.id === activityId)
+    if (existing && existing.streams !== undefined && existing.laps !== undefined) {
+      return // Already loaded
+    }
+
+    setLoadingFullActivity(activityId)
+    try {
+      const response = await fetch(`/api/saved-activities/${activityId}`)
+      if (response.ok) {
+        const fullActivity = await response.json()
+        setSavedActivities(prev => 
+          prev.map(a => a.id === activityId ? { ...a, streams: fullActivity.streams, laps: fullActivity.laps } : a)
+        )
+      }
+    } catch (err) {
+      console.error("Error loading full activity data:", err)
+    } finally {
+      setLoadingFullActivity(null)
+    }
+  }, [savedActivities])
 
   // Load saved activities on mount
   useEffect(() => {
@@ -522,7 +553,15 @@ export function WorkoutsDashboard() {
                             saved={saved}
                             isExpanded={expandedSaved === saved.id}
                             isDeleting={deletingId === saved.id}
-                            onToggle={() => setExpandedSaved(expandedSaved === saved.id ? null : saved.id)}
+                            isLoadingFull={loadingFullActivity === saved.id}
+                            onToggle={async () => {
+                              const newExpanded = expandedSaved === saved.id ? null : saved.id
+                              setExpandedSaved(newExpanded)
+                              // Lazy load full data when expanding
+                              if (newExpanded) {
+                                await loadFullActivityData(saved.id)
+                              }
+                            }}
                             onDelete={() => handleDeleteSaved(saved.id)}
                           />
                         ))}
@@ -958,17 +997,18 @@ function SavedActivityCard({
   saved,
   isExpanded,
   isDeleting,
+  isLoadingFull,
   onToggle,
   onDelete,
 }: {
   saved: SavedActivityDB
   isExpanded: boolean
   isDeleting: boolean
+  isLoadingFull?: boolean
   onToggle: () => void
   onDelete: () => void
 }) {
   const { minHR, maxHR } = saved.streams ? getHRRange(saved.streams.heartrate || []) : { minHR: 0, maxHR: 0 }
-  const laps = saved.laps || []
 
   return (
     <div className={`rounded-xl border transition-all ${isExpanded ? "border-primary/50 bg-primary/5" : "border-border bg-card"}`}>
@@ -1003,6 +1043,11 @@ function SavedActivityCard({
 
       {isExpanded && (
         <div className="border-t border-border p-4">
+          {isLoadingFull && (
+            <div className="mb-4 text-center text-sm text-muted-foreground">
+              Loading detailed data...
+            </div>
+          )}
           {/* Description and private note */}
           {(saved.description || saved.private_note) && (
             <div className="mb-4 space-y-2">
@@ -1021,11 +1066,11 @@ function SavedActivityCard({
             </div>
           )}
           
-          {laps.length > 0 ? (
+          {saved.laps && saved.laps.length > 0 ? (
             <div className="space-y-2">
               {(() => {
                 let workLapCounter = 0
-                return laps.map((lap: AnalyzedLap, index: number) => {
+                return saved.laps!.map((lap: AnalyzedLap, index: number) => {
                   const isWorkLap = !lap.isWarmup && !lap.isPause && !lap.isCooldown
                   if (isWorkLap) workLapCounter++
                   
@@ -1048,6 +1093,10 @@ function SavedActivityCard({
                   )
                 })
               })()}
+            </div>
+          ) : isLoadingFull ? (
+            <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
+              Loading lap data...
             </div>
           ) : (
             // Simple view for activities without detailed laps (e.g. long runs)

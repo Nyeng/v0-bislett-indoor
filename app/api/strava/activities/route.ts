@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { getValidAccessToken } from "@/lib/strava-token-service"
 
+export const revalidate = 300 // Revalidate every 5 minutes
+
 export async function GET() {
   try {
     const cookieStore = await cookies()
@@ -40,7 +42,10 @@ export async function GET() {
         a.type === "Run" && (a.sport_type === "Run" || a.sport_type === "IndoorRun" || a.sport_type === "Treadmill"),
     )
 
-    return NextResponse.json(runs)
+    const response = NextResponse.json(runs)
+    // Cache for 5 minutes, allow stale for 10 minutes
+    response.headers.set('Cache-Control', 'private, s-maxage=300, stale-while-revalidate=600')
+    return response
   } catch (error) {
     console.error("Strava activities error:", error)
     return NextResponse.json(
