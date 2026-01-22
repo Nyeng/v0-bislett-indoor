@@ -5,6 +5,10 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    reporters: process.env.CI
+      ? ['default', 'junit']
+      : ['default'],
+    outputFile: process.env.CI ? 'test-results.xml' : undefined,
   },
   resolve: {
     alias: {
