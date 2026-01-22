@@ -28,7 +28,7 @@ export type LapGroup = {
 }
 
 export type HeartRateStream = {
-  heartrate: (number | null)[] | null
+  heartrate: number[] | null
   time: number[] | null
 }
 
