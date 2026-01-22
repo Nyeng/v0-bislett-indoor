@@ -36,17 +36,15 @@ describe("5x6 Workout E2E", () => {
     expect(warmup?.original.moving_time).toBeGreaterThan(360) // > 6 minutes
     console.log(`Warmup: ${formatTime(warmup!.original.moving_time)}`)
 
-    // Find cooldown (last lap, should be slow pace)
-    const cooldown = analyzed[analyzed.length - 1]
-    // Cooldown might not be detected if speed is too high, so check if it's the last lap and slow
-    const isLastLap = analyzed.indexOf(cooldown) === analyzed.length - 1
-    const isSlow = cooldown.original.average_speed < 3.5 // Slow pace threshold
-    expect(isLastLap).toBe(true)
-    if (cooldown.isCooldown) {
-      console.log(`Cooldown: ${formatTime(cooldown.original.moving_time)}`)
-    } else {
-      console.log(`Last lap (not detected as cooldown): ${formatTime(cooldown.original.moving_time)}, speed: ${cooldown.original.average_speed.toFixed(2)} m/s`)
-    }
+    // Explicitly verify the last lap is a cooldown
+    // In interval sessions with multiple work intervals, the last lap should always be a cooldown
+    const lastLapIndex = analyzed.length - 1
+    const cooldown = analyzed[lastLapIndex]
+    
+    expect(cooldown.isCooldown).toBe(true)
+    expect(cooldown.original.moving_time).toBeLessThan(200) // Cooldown should be relatively short
+    expect(lastLapIndex).toBeGreaterThan(5) // Should be after warmup + intervals + pauses
+    console.log(`Cooldown: ${formatTime(cooldown.original.moving_time)}`)
 
     // Find all work intervals (non-warmup, non-pause, non-cooldown)
     // Exclude the last lap if it's not detected as cooldown but is short (likely cooldown)
@@ -99,10 +97,10 @@ describe("5x6 Workout E2E", () => {
     // Verify the pattern starts with warmup
     expect(structure[0]).toBe("warmup")
     
-    // Last lap should be cooldown or a short interval (cooldown might not be detected)
-    const lastLap = analyzed[analyzed.length - 1]
-    const isLastLapShort = lastLap.original.moving_time < 200 // Less than ~3:20
-    expect(isLastLapShort || lastLap.isCooldown).toBe(true)
+    // Explicitly assert the last lap in the structure is a cooldown
+    // This is critical: in interval sessions, the last lap must be identified as cooldown
+    expect(structure[structure.length - 1]).toBe("cooldown")
+    expect(analyzed[analyzed.length - 1].isCooldown).toBe(true)
     
     // Count intervals and pauses (excluding the last lap if it's short)
     const workIntervalsOnly = structure.slice(1, -1).filter((s) => s === "interval")
