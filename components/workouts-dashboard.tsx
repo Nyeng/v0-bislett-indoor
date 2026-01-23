@@ -21,7 +21,6 @@ import {
 import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard } from "@/components/lap-card"
-import { useAuth } from "@/hooks/use-auth"
 import { useStravaAuth } from "@/hooks/use-strava-auth"
 import {
   type StravaActivity,
@@ -125,16 +124,8 @@ export function WorkoutsDashboard() {
     return acc
   }, {} as Record<string, SavedActivityDB[]>)
 
-  // Auth state - check early
-  const { status: authStatus, user, error: authError, refresh: refreshAuth, logout } = useAuth()
-
-  // Fetch saved activities from DB (only when authenticated)
+  // Fetch saved activities from DB
   const fetchSavedActivities = useCallback(async () => {
-    if (authStatus !== "authenticated") {
-      setIsLoadingSaved(false)
-      return
-    }
-
     setIsLoadingSaved(true)
     try {
       const response = await fetch("/api/saved-activities")
@@ -143,31 +134,18 @@ export function WorkoutsDashboard() {
         setSavedActivities(data.activities || [])
         setSavedCategories(data.categories || [])
         setSavedLabels(data.labels || [])
-      } else if (response.status === 401) {
-        // Session expired, refresh auth
-        await refreshAuth()
-        setSavedActivities([])
-        setSavedCategories([])
-        setSavedLabels([])
       }
     } catch (err) {
       console.error("Error fetching saved activities:", err)
     } finally {
       setIsLoadingSaved(false)
     }
-  }, [authStatus, refreshAuth])
+  }, [])
 
-  // Load saved activities when authenticated
+  // Load saved activities on mount
   useEffect(() => {
-    if (authStatus === "authenticated") {
-      fetchSavedActivities()
-    } else {
-      setSavedActivities([])
-      setSavedCategories([])
-      setSavedLabels([])
-      setIsLoadingSaved(false)
-    }
-  }, [authStatus, fetchSavedActivities])
+    fetchSavedActivities()
+  }, [fetchSavedActivities])
 
   const fetchActivities = useCallback(async (forceRefresh = false) => {
     if (!forceRefresh) {
@@ -204,17 +182,16 @@ export function WorkoutsDashboard() {
   }, [])
 
   const {
+    isConnected,
+    isLoading: isAuthLoading,
+    error: authError,
     stravaAuthUrl,
     connect,
-  } = useStravaAuth(() => {
-    // Refresh auth and activities after successful connection
-    refreshAuth()
-    fetchActivities(true)
-    fetchSavedActivities()
-  })
+    disconnect: authDisconnect,
+  } = useStravaAuth(fetchActivities)
 
-  const handleLogout = useCallback(async () => {
-    await logout()
+  const disconnect = useCallback(() => {
+    authDisconnect()
     clearActivitiesCache()
     setActivities([])
     setActivityLaps({})
@@ -222,10 +199,7 @@ export function WorkoutsDashboard() {
     setActivityStreams({})
     setExpandedActivity(null)
     setIsTestMode(false)
-    setSavedActivities([])
-    setSavedCategories([])
-    setSavedLabels([])
-  }, [logout])
+  }, [authDisconnect])
 
   const loadMockData = useCallback(() => {
     setIsTestMode(true)
@@ -477,7 +451,7 @@ export function WorkoutsDashboard() {
     savedActivities.some((a) => a.strava_activity_id === stravaId)
 
   const error = authError || activitiesError
-  const isLoading = isLoadingActivities
+  const isLoading = isAuthLoading || isLoadingActivities
 
   // Home view
   if (view === "home") {
@@ -486,116 +460,34 @@ export function WorkoutsDashboard() {
         <div className="mx-auto max-w-2xl lg:max-w-4xl">
           {/* Header */}
           <div className="mb-8">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-                  That Workout
-                </h1>
-                <p className="text-muted-foreground">
-                  Save and compare workouts over time. Categorize sessions and add labels for detailed analysis.
-                </p>
-              </div>
-              
-              {/* Auth Status */}
-              {authStatus === "loading" ? (
-                <div className="h-10 w-32 animate-pulse rounded-lg bg-muted" />
-              ) : authStatus === "authenticated" && user ? (
-                <div className="flex items-center gap-3">
-                  {user.athlete_avatar && (
-                    <img 
-                      src={user.athlete_avatar} 
-                      alt={user.athlete_name}
-                      className="h-10 w-10 rounded-full border-2 border-primary/20"
-                    />
-                  )}
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-foreground">{user.athlete_name}</p>
-                    <button
-                      onClick={handleLogout}
-                      className="text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Logg ut
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+            <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+             That Workout
+            </h1>
+            <p className="text-muted-foreground">
+              Save and compare workouts over time. Categorize sessions and add labels for detailed analysis.
+            </p>
           </div>
 
-          {/* Auth Error Message */}
-          {authStatus === "unauthenticated" && authError && (
-            <div className="mb-4 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-              {authError}
-            </div>
-          )}
-
-          {/* Actions - Only show when authenticated */}
-          {authStatus === "authenticated" && (
-            <div className="mb-6 flex flex-wrap gap-3">
-              <Button onClick={() => setView("add-workout")} className="gap-2">
-                <Plus className="h-4 w-4" />
-                Add workout
+          {/* Actions */}
+          <div className="mb-6 flex flex-wrap gap-3">
+            <Button onClick={() => setView("add-workout")} className="gap-2">
+              <Plus className="h-4 w-4" />
+              Add workout
+            </Button>
+            <Link href="/bislett">
+              <Button variant="outline" className="gap-2 bg-transparent">
+                <Calculator className="h-4 w-4" />
+                Bislett-calculator
               </Button>
-              <Link href="/bislett">
-                <Button variant="outline" className="gap-2 bg-transparent">
-                  <Calculator className="h-4 w-4" />
-                  Bislett-calculator
-                </Button>
-              </Link>
-            </div>
-          )}
+            </Link>
+          </div>
 
-          {/* Login CTA - Show when not authenticated */}
-          {authStatus === "unauthenticated" && (
-            <div className="mb-6 rounded-xl border border-primary/20 bg-primary/5 p-6 text-center">
-              <h2 className="mb-2 text-lg font-semibold text-foreground">Logg inn med Strava</h2>
-              <p className="mb-4 text-sm text-muted-foreground">
-                Logg inn for å se og lagre økter
-              </p>
-              <Button onClick={connect} className="gap-2 bg-[#fc4c02] hover:bg-[#fc4c02]/90">
-                <Activity className="h-4 w-4" />
-                Koble til Strava
-              </Button>
+          {/* Categories with saved activities */}
+          {isLoadingSaved ? (
+            <div className="flex items-center justify-center py-8">
+              <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
-          )}
-
-          {/* Categories with saved activities - Only show when authenticated */}
-          {authStatus === "loading" ? (
-            <div className="space-y-4">
-              <div className="h-6 w-32 animate-pulse rounded bg-muted" />
-              <div className="space-y-3">
-                {[1, 2].map((i) => (
-                  <div key={i} className="rounded-xl border border-border bg-card p-4">
-                    <div className="mb-3 flex items-center gap-3">
-                      <div className="h-10 w-10 animate-pulse rounded-lg bg-muted" />
-                      <div className="flex-1 space-y-2">
-                        <div className="h-5 w-24 animate-pulse rounded bg-muted" />
-                        <div className="h-4 w-32 animate-pulse rounded bg-muted" />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : authStatus === "authenticated" ? (
-            isLoadingSaved ? (
-              <div className="space-y-4">
-                <div className="h-6 w-32 animate-pulse rounded bg-muted" />
-                <div className="space-y-3">
-                  {[1, 2].map((i) => (
-                    <div key={i} className="rounded-xl border border-border bg-card p-4">
-                      <div className="mb-3 flex items-center gap-3">
-                        <div className="h-10 w-10 animate-pulse rounded-lg bg-muted" />
-                        <div className="flex-1 space-y-2">
-                          <div className="h-5 w-24 animate-pulse rounded bg-muted" />
-                          <div className="h-4 w-32 animate-pulse rounded bg-muted" />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : Object.keys(activitiesByCategory).length > 0 ? (
+          ) : Object.keys(activitiesByCategory).length > 0 ? (
             <div className="space-y-4">
               <h2 className="text-lg font-semibold text-foreground">Your workouts</h2>
               <div className="space-y-3">
@@ -645,13 +537,16 @@ export function WorkoutsDashboard() {
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <Activity className="h-6 w-6 text-muted-foreground" />
               </div>
-              <h3 className="mb-2 font-medium text-foreground">Ingen lagrede økter ennå</h3>
-              <p className="text-sm text-muted-foreground">
-                Legg til fra Strava for å begynne å lagre og sammenligne økter
+              <h3 className="font-medium text-foreground">No workouts saved yet</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Add workout from Strava to get started
               </p>
+              <Button onClick={() => setView("add-workout")} className="mt-4 gap-2">
+                <Plus className="h-4 w-4" />
+                Add workout
+              </Button>
             </div>
-          )
-          ) : null}
+          )}
         </div>
       </div>
     )
@@ -676,7 +571,7 @@ export function WorkoutsDashboard() {
           </p>
         </div>
 
-        {authStatus !== "authenticated" && !isTestMode ? (
+        {!isConnected && !isTestMode ? (
           <div className="rounded-2xl border border-border bg-card p-6">
             <div className="flex flex-col items-center gap-4 text-center">
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#fc4c02]/10">
