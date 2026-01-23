@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { useRouter } from "next/navigation"
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated"
 
@@ -23,7 +22,6 @@ export function useAuth(): UseAuthReturn {
   const [status, setStatus] = useState<AuthStatus>("loading")
   const [user, setUser] = useState<AuthUser | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const router = useRouter()
 
   const checkSession = useCallback(async () => {
     try {
@@ -62,15 +60,13 @@ export function useAuth(): UseAuthReturn {
         // Small delay to ensure cookie is set
         setTimeout(() => {
           checkSession()
-          // Also refresh router to update server components
-          router.refresh()
         }, 500)
       }
     }
 
     window.addEventListener("message", handleMessage)
     return () => window.removeEventListener("message", handleMessage)
-  }, [checkSession, router])
+  }, [checkSession])
 
   const logout = useCallback(async () => {
     try {
@@ -78,11 +74,10 @@ export function useAuth(): UseAuthReturn {
       setUser(null)
       setStatus("unauthenticated")
       setError(null)
-      router.refresh()
     } catch (err) {
       setError("Kunne ikke logge ut")
     }
-  }, [router])
+  }, [])
 
   return {
     status,
