@@ -3,7 +3,18 @@
 import { useState, useEffect, useCallback } from "react"
 import { clearActivitiesCache } from "@/lib/strava-utils"
 
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "expired"
+
+export type AuthUser = {
+  id: number
+  name: string
+  firstName: string
+  avatar?: string
+}
+
 type UseStravaAuthReturn = {
+  status: AuthStatus
+  user: AuthUser | null
   isConnected: boolean
   isLoading: boolean
   error: string | null
@@ -13,6 +24,8 @@ type UseStravaAuthReturn = {
 }
 
 export function useStravaAuth(onConnected?: () => void): UseStravaAuthReturn {
+  const [status, setStatus] = useState<AuthStatus>("loading")
+  const [user, setUser] = useState<AuthUser | null>(null)
   const [isConnected, setIsConnected] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -24,11 +37,23 @@ export function useStravaAuth(onConnected?: () => void): UseStravaAuthReturn {
       try {
         const response = await fetch("/api/strava/session")
         const data = await response.json()
+        
+        setStatus(data.status || (data.connected ? "authenticated" : "unauthenticated"))
         setIsConnected(data.connected)
+        
+        if (data.user) {
+          setUser(data.user)
+        }
+        
+        if (data.status === "expired") {
+          setError(data.message || "Session utløpt, logg inn på nytt")
+        }
+        
         if (data.connected) {
           onConnected?.()
         }
       } catch {
+        setStatus("unauthenticated")
         setIsConnected(false)
       } finally {
         setIsLoading(false)
@@ -59,15 +84,28 @@ export function useStravaAuth(onConnected?: () => void): UseStravaAuthReturn {
 
   // Listen for popup messages
   useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
+    const handleMessage = async (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return
 
       if (event.data.type === "STRAVA_AUTH_SUCCESS") {
+        // Fetch full session data to get user info
+        try {
+          const response = await fetch("/api/strava/session")
+          const data = await response.json()
+          if (data.user) {
+            setUser(data.user)
+          }
+        } catch {
+          // Continue even if user fetch fails
+        }
+        
+        setStatus("authenticated")
         setIsConnected(true)
         setError(null)
         setIsLoading(false)
         onConnected?.()
       } else if (event.data.type === "STRAVA_AUTH_ERROR") {
+        setStatus("unauthenticated")
         setError(event.data.error || "Autentisering feilet")
         setIsLoading(false)
       }
@@ -115,13 +153,17 @@ export function useStravaAuth(onConnected?: () => void): UseStravaAuthReturn {
     try {
       await fetch("/api/strava/session", { method: "DELETE" })
       clearActivitiesCache()
+      setStatus("unauthenticated")
       setIsConnected(false)
+      setUser(null)
     } catch {
       console.error("Failed to disconnect")
     }
   }, [])
 
   return {
+    status,
+    user,
     isConnected,
     isLoading,
     error,

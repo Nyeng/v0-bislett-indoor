@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
-import { getTokenById, isTokenExpired } from "@/lib/strava-token-service"
+import { getTokenById, isTokenExpired, getValidAccessToken } from "@/lib/strava-token-service"
 
 export async function GET() {
   try {
@@ -8,22 +8,67 @@ export async function GET() {
     const sessionId = cookieStore.get("strava_session")?.value
 
     if (!sessionId) {
-      return NextResponse.json({ connected: false })
+      return NextResponse.json({ 
+        status: "unauthenticated",
+        connected: false 
+      })
     }
 
     const token = await getTokenById(sessionId)
     if (!token) {
-      return NextResponse.json({ connected: false })
+      return NextResponse.json({ 
+        status: "unauthenticated",
+        connected: false 
+      })
+    }
+
+    // Check if token is expired and can't be refreshed
+    if (isTokenExpired(token.expires_at)) {
+      const validToken = await getValidAccessToken(sessionId)
+      if (!validToken) {
+        // Token refresh failed, session is expired
+        return NextResponse.json({ 
+          status: "expired",
+          connected: false,
+          message: "Session utløpt, logg inn på nytt"
+        })
+      }
+    }
+
+    // Fetch athlete info from Strava
+    let user = null
+    try {
+      const accessToken = await getValidAccessToken(sessionId)
+      if (accessToken) {
+        const athleteResponse = await fetch("https://www.strava.com/api/v3/athlete", {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        })
+        if (athleteResponse.ok) {
+          const athlete = await athleteResponse.json()
+          user = {
+            id: athlete.id,
+            name: `${athlete.firstname} ${athlete.lastname}`,
+            firstName: athlete.firstname,
+            avatar: athlete.profile_medium || athlete.profile,
+          }
+        }
+      }
+    } catch {
+      // Continue without user info if fetch fails
     }
 
     return NextResponse.json({
+      status: "authenticated",
       connected: true,
       athlete_id: token.strava_athlete_id,
-      expires_soon: isTokenExpired(token.expires_at),
+      user,
     })
   } catch (error) {
     console.error("Session check error:", error)
-    return NextResponse.json({ connected: false })
+    return NextResponse.json({ 
+      status: "unauthenticated",
+      connected: false 
+    })
   }
 }
 

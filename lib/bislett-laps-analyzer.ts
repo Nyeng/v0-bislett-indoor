@@ -120,42 +120,8 @@ export function calculateWorkoutContext(laps: StravaLap[]): { avgWorkSpeed: numb
   return { avgWorkSpeed: avgSpeed }
 }
 
-export function isCooldownLap(
-  lap: StravaLap,
-  index: number,
-  totalLaps: number,
-  allLaps?: StravaLap[],
-): boolean {
-  // Must be the last lap
+export function isCooldownLap(lap: StravaLap, index: number, totalLaps: number): boolean {
   if (index !== totalLaps - 1) return false
-
-  // If we have context about all laps, check if this is an interval session
-  if (allLaps && allLaps.length > 3) {
-    // Count work intervals (non-warmup, non-pause laps before this one)
-    const previousLaps = allLaps.slice(0, index)
-    const hasWarmup = previousLaps.length > 0 && previousLaps[0].moving_time > WARMUP_THRESHOLD
-    const workLaps = previousLaps.filter((l, i) => {
-      if (hasWarmup && i === 0) return false
-      if (l.average_speed < PAUSE_SPEED_THRESHOLD) return false
-      return true
-    })
-
-    // If we have 2+ work intervals, this is an interval session - last lap is cooldown
-    if (workLaps.length >= 2) {
-      // Last lap is cooldown if it's slower than the average work pace
-      const avgWorkSpeed = workLaps.reduce((sum, l) => sum + l.average_speed, 0) / workLaps.length
-      // Cooldown should be at least 20% slower than work pace, or below slow threshold
-      if (lap.average_speed < avgWorkSpeed * 0.8 || lap.average_speed < SLOW_PACE_THRESHOLD) {
-        return true
-      }
-      // Even if faster, if it's the last lap in an interval session and not a pause, it's cooldown
-      if (lap.average_speed >= PAUSE_SPEED_THRESHOLD) {
-        return true
-      }
-    }
-  }
-
-  // Fallback: traditional cooldown detection (moderately slow pace)
   return lap.average_speed < SLOW_PACE_THRESHOLD && lap.average_speed >= PAUSE_SPEED_THRESHOLD
 }
 
@@ -233,7 +199,7 @@ export function getWorkLapsForBaseline(laps: StravaLap[], workoutContext?: { avg
     .filter(({ lap, index }) => {
       if (hasWarmup && index === 0) return false // Skip warmup
       if (isPauseLap(lap, ctx)) return false // Skip pauses
-      if (isCooldownLap(lap, index, laps.length, laps)) return false // Skip cooldown
+      if (isCooldownLap(lap, index, laps.length)) return false // Skip cooldown
       return true
     })
     .map(({ lap }) => lap)
@@ -309,8 +275,8 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
       })
     }
 
-    // Check for cooldown (last lap, moderately slow, or last lap in interval session)
-    if (isCooldownLap(lap, index, laps.length, laps)) {
+    // Check for cooldown (last lap, moderately slow)
+    if (isCooldownLap(lap, index, laps.length)) {
       const { pacePerKm, speedKmh } = calculateGpsPaceAndSpeed(lap)
       return createAnalyzedLap(lap, {
         isCooldown: true,
