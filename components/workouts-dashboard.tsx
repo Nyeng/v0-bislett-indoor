@@ -465,7 +465,7 @@ export function WorkoutsDashboard() {
   // Home view
   if (view === "home") {
     return (
-      <div className="min-h-screen bg-background p-4 md:p-8">
+      <div className="min-h-screen bg-background p-4 pt-6 md:p-8 md:pt-8">
         <div className="mx-auto max-w-2xl lg:max-w-4xl">
           {/* Header */}
           <div className="mb-8">

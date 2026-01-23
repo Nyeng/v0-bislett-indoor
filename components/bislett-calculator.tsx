@@ -208,7 +208,7 @@ export function BislettCalculator() {
   }, [showStrava])
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <div className="min-h-screen bg-background p-4 pt-6 md:p-8 md:pt-8">
       <div className="mx-auto max-w-lg lg:max-w-2xl xl:max-w-3xl">
         {/* Back link */}
         <Link href="/" className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
