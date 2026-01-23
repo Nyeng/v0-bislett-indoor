@@ -9,12 +9,12 @@ export async function GET() {
     const sessionId = cookieStore.get("strava_session")?.value
 
     if (!sessionId) {
-      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+      return NextResponse.json({ error: "Not logged in" }, { status: 401 })
     }
 
     const token = await getTokenById(sessionId)
     if (!token) {
-      return NextResponse.json({ error: "Ugyldig sesjon" }, { status: 401 })
+      return NextResponse.json({ error: "Invalid session" }, { status: 401 })
     }
 
     const [activities, categories, labels] = await Promise.all([
@@ -26,7 +26,7 @@ export async function GET() {
     return NextResponse.json({ activities, categories, labels })
   } catch (error) {
     console.error("Error fetching saved activities:", error)
-    return NextResponse.json({ error: "Kunne ikke hente lagrede økter" }, { status: 500 })
+    return NextResponse.json({ error: "Could not fetch saved workouts" }, { status: 500 })
   }
 }
 
@@ -36,12 +36,12 @@ export async function POST(request: Request) {
     const sessionId = cookieStore.get("strava_session")?.value
 
     if (!sessionId) {
-      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+      return NextResponse.json({ error: "Not logged in" }, { status: 401 })
     }
 
     const token = await getTokenById(sessionId)
     if (!token) {
-      return NextResponse.json({ error: "Ugyldig sesjon" }, { status: 401 })
+      return NextResponse.json({ error: "Invalid session" }, { status: 401 })
     }
 
     const body = await request.json()
@@ -66,6 +66,6 @@ export async function POST(request: Request) {
     return NextResponse.json(saved)
   } catch (error) {
     console.error("Error saving activity:", error)
-    return NextResponse.json({ error: "Kunne ikke lagre økt" }, { status: 500 })
+    return NextResponse.json({ error: "Could not save workout" }, { status: 500 })
   }
 }

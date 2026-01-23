@@ -6,9 +6,9 @@ export async function POST(request: NextRequest) {
   const clientId = process.env.STRAVA_CLIENT_ID
   const clientSecret = process.env.STRAVA_CLIENT_SECRET
 
-  if (!clientId || !clientSecret) {
-    return NextResponse.json({ error: "Strava er ikke konfigurert" }, { status: 500 })
-  }
+    if (!clientId || !clientSecret) {
+      return NextResponse.json({ error: "Strava is not configured" }, { status: 500 })
+    }
 
   try {
     const response = await fetch("https://www.strava.com/oauth/token", {
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     })
 
     if (!response.ok) {
-      return NextResponse.json({ error: "Kunne ikke fornye token" }, { status: 400 })
+      return NextResponse.json({ error: "Could not refresh token" }, { status: 400 })
     }
 
     const data = await response.json()
@@ -35,6 +35,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error("Strava refresh error:", error)
-    return NextResponse.json({ error: "Noe gikk galt" }, { status: 500 })
+    return NextResponse.json({ error: "Something went wrong" }, { status: 500 })
   }
 }

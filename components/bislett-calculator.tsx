@@ -213,7 +213,7 @@ export function BislettCalculator() {
         {/* Back link */}
         <Link href="/" className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
-          Tilbake til økter
+          Back to workouts
         </Link>
 
         {/* Header */}
@@ -221,10 +221,10 @@ export function BislettCalculator() {
           <div className="mb-4 inline-flex items-center justify-center rounded-full bg-primary/10 p-3">
             <Target className="h-8 w-8 text-primary" />
           </div>
-          <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">Bislett-kalkulator</h1>
-          <p className="text-muted-foreground">Beregn pace og fart for innendørs løping</p>
+          <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">Bislett Calculator</h1>
+          <p className="text-muted-foreground">Calculate pace and speed for indoor running</p>
           <div className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" />1 runde = 546,5 meter
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" />1 round = 546.5 meters
           </div>
         </div>
 
@@ -235,7 +235,7 @@ export function BislettCalculator() {
             className="flex-1"
           >
             <Plus className="mr-2 h-4 w-4" />
-            Manuell
+            Manual
           </Button>
           <Button variant={showStrava ? "default" : "secondary"} onClick={() => setShowStrava(true)} className="flex-1">
             <Link2 className="mr-2 h-4 w-4" />
@@ -249,12 +249,12 @@ export function BislettCalculator() {
             <div className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="laps" className="text-sm font-medium text-foreground">
-                  Antall runder
+                  Number of rounds
                 </Label>
                 <Input
                   id="laps"
                   type="number"
-                  placeholder="f.eks. 10"
+                  placeholder="e.g. 10"
                   value={laps}
                   onChange={(e) => setLaps(e.target.value)}
                   min="0"
@@ -264,7 +264,7 @@ export function BislettCalculator() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-foreground">Total tid</Label>
+                <Label className="text-sm font-medium text-foreground">Total time</Label>
                 <div className="flex gap-3">
                   <div className="flex-1 space-y-1">
                     <Input
@@ -288,7 +288,7 @@ export function BislettCalculator() {
                       max="59"
                       className="h-12 bg-input text-center text-lg font-medium text-foreground"
                     />
-                    <span className="block text-center text-xs text-muted-foreground">sek</span>
+                    <span className="block text-center text-xs text-muted-foreground">sec</span>
                   </div>
                 </div>
               </div>
@@ -297,10 +297,10 @@ export function BislettCalculator() {
             <div className="mt-6 flex gap-3">
               <Button onClick={addDrag} className="h-12 flex-1 text-base font-semibold">
                 <Plus className="mr-2 h-5 w-5" />
-                Legg til drag
+                Add drag
               </Button>
               <Button onClick={reset} variant="secondary" className="h-12 px-5">
-                Nullstill
+                Reset
               </Button>
             </div>
           </div>
@@ -366,11 +366,11 @@ export function BislettCalculator() {
                       {drag.fromStrava && drag.lapNumber ? (
                         <>
                           <span className="font-semibold text-foreground">
-                            {drag.laps} {drag.laps === 1 ? "runde" : "runder"}
+                            {drag.laps} {drag.laps === 1 ? "round" : "rounds"}
                           </span>
                           {drag.isEstimated && (
                             <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
-                              estimert
+                              estimated
                             </span>
                           )}
                         </>
@@ -378,7 +378,7 @@ export function BislettCalculator() {
                         <span className="font-semibold text-foreground">{drag.activityName}</span>
                       ) : (
                         <span className="font-semibold text-foreground">
-                          {drag.laps} {drag.laps === 1 ? "runde" : "runder"}
+                          {drag.laps} {drag.laps === 1 ? "round" : "rounds"}
                         </span>
                       )}
                       <span className="text-muted-foreground">·</span>
@@ -395,12 +395,12 @@ export function BislettCalculator() {
                         {drag.paceMinKm} min/km
                       </span>
                       <span>·</span>
-                      <span>{drag.speedKmh} km/t</span>
+                      <span>{drag.speedKmh} km/h</span>
                       {drag.laps > 1 && (
                         <>
                           <span>·</span>
                           <span>
-                            {drag.pacePerLap}/runde {drag.isEstimated ? "(est.)" : ""}
+                            {drag.pacePerLap}/round {drag.isEstimated ? "(est.)" : ""}
                           </span>
                         </>
                       )}
@@ -424,7 +424,7 @@ export function BislettCalculator() {
         {summary && (
           <div className="rounded-2xl border border-primary/20 bg-gradient-to-b from-primary/5 to-transparent p-6">
             <h2 className="mb-4 text-center text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-              Totalt for {summary.dragCount} {summary.dragCount === 1 ? "drag" : "drag"}
+              Total for {summary.dragCount} {summary.dragCount === 1 ? "drag" : "drags"}
             </h2>
 
             <div className="grid gap-3">
@@ -435,11 +435,11 @@ export function BislettCalculator() {
                     <Zap className="h-5 w-5 text-primary" />
                   </div>
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Snittpace</p>
+                    <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Average pace</p>
                     <p className="text-2xl font-bold text-foreground">
                       {summary.paceMinKm}
                       <span className="ml-1 text-sm font-normal text-muted-foreground">min/km</span>
-                      {summary.dragCount > 1 && <span className="ml-2 text-xs font-normal text-primary">(snitt)</span>}
+                      {summary.dragCount > 1 && <span className="ml-2 text-xs font-normal text-primary">(avg)</span>}
                     </p>
                   </div>
                 </div>
@@ -450,16 +450,16 @@ export function BislettCalculator() {
                 <div className="rounded-xl border border-border bg-card p-4">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Route className="h-4 w-4" />
-                    <span className="text-xs font-medium uppercase tracking-wider">Distanse</span>
+                    <span className="text-xs font-medium uppercase tracking-wider">Distance</span>
                   </div>
                   <p className="mt-1 text-lg font-bold text-foreground">{summary.totalDistance} km</p>
-                  <p className="text-xs text-muted-foreground">{Math.round(summary.totalLaps * 10) / 10} runder</p>
+                  <p className="text-xs text-muted-foreground">{Math.round(summary.totalLaps * 10) / 10} rounds</p>
                 </div>
 
                 <div className="rounded-xl border border-border bg-card p-4">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Timer className="h-4 w-4" />
-                    <span className="text-xs font-medium uppercase tracking-wider">Tid</span>
+                    <span className="text-xs font-medium uppercase tracking-wider">Time</span>
                   </div>
                   <p className="mt-1 text-lg font-bold text-foreground">{summary.totalTime}</p>
                   <p className="text-xs text-muted-foreground">min:sek</p>
@@ -468,19 +468,19 @@ export function BislettCalculator() {
                 <div className="rounded-xl border border-border bg-card p-4">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Gauge className="h-4 w-4" />
-                    <span className="text-xs font-medium uppercase tracking-wider">Fart</span>
+                    <span className="text-xs font-medium uppercase tracking-wider">Speed</span>
                   </div>
                   <p className="mt-1 text-lg font-bold text-foreground">
                     {summary.speedKmh}
-                    {summary.dragCount > 1 && <span className="ml-1 text-xs font-normal text-primary">(snitt)</span>}
+                    {summary.dragCount > 1 && <span className="ml-1 text-xs font-normal text-primary">(avg)</span>}
                   </p>
-                  <p className="text-xs text-muted-foreground">km/t</p>
+                  <p className="text-xs text-muted-foreground">km/h</p>
                 </div>
 
                 <div className="rounded-xl border border-border bg-card p-4">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <Timer className="h-4 w-4" />
-                    <span className="text-xs font-medium uppercase tracking-wider">Per runde</span>
+                    <span className="text-xs font-medium uppercase tracking-wider">Per round</span>
                   </div>
                   <p className="mt-1 text-lg font-bold text-foreground">
                     {summary.pacePerLap}
@@ -502,7 +502,7 @@ export function BislettCalculator() {
             }
           }}
         >
-          Bislett innendørsbane · Kontrollmålt 546,5 m
+          Bislett indoor track · Measured 546.5 m
         </p>
       </div>
     </div>

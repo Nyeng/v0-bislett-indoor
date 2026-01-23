@@ -10,28 +10,28 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const sessionId = cookieStore.get("strava_session")?.value
 
     if (!sessionId) {
-      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+      return NextResponse.json({ error: "Not logged in" }, { status: 401 })
     }
 
     const token = await getTokenById(sessionId)
     if (!token) {
-      return NextResponse.json({ error: "Ugyldig sesjon" }, { status: 401 })
+      return NextResponse.json({ error: "Invalid session" }, { status: 401 })
     }
 
     const activity = await getSavedActivityById(id)
     if (!activity) {
-      return NextResponse.json({ error: "Økt ikke funnet" }, { status: 404 })
+      return NextResponse.json({ error: "Workout not found" }, { status: 404 })
     }
 
     // Verify ownership
     if (activity.strava_athlete_id !== token.strava_athlete_id) {
-      return NextResponse.json({ error: "Ingen tilgang" }, { status: 403 })
+      return NextResponse.json({ error: "Access denied" }, { status: 403 })
     }
 
     return NextResponse.json(activity)
   } catch (error) {
     console.error("Error fetching saved activity:", error)
-    return NextResponse.json({ error: "Kunne ikke hente økt" }, { status: 500 })
+    return NextResponse.json({ error: "Could not fetch workout" }, { status: 500 })
   }
 }
 
@@ -42,7 +42,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const sessionId = cookieStore.get("strava_session")?.value
 
     if (!sessionId) {
-      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+      return NextResponse.json({ error: "Not logged in" }, { status: 401 })
     }
 
     const token = await getTokenById(sessionId)
@@ -52,12 +52,12 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
     const deleted = await deleteSavedActivity(id, token.strava_athlete_id)
     if (!deleted) {
-      return NextResponse.json({ error: "Økt ikke funnet" }, { status: 404 })
+      return NextResponse.json({ error: "Workout not found" }, { status: 404 })
     }
 
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("Error deleting saved activity:", error)
-    return NextResponse.json({ error: "Kunne ikke slette økt" }, { status: 500 })
+    return NextResponse.json({ error: "Could not delete workout" }, { status: 500 })
   }
 }

@@ -71,6 +71,8 @@ type SavedActivityDB = {
   labels: string[]
   streams: { heartrate?: number[]; time?: number[] } | null
   laps: AnalyzedLap[] | null
+  description?: string | null
+  private_note?: string | null
   created_at: string
 }
 
@@ -163,7 +165,7 @@ export function WorkoutsDashboard() {
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.error || "Kunne ikke hente aktiviteter")
+        throw new Error(data.error || "Could not fetch activities")
       }
 
       const runs = data.filter(
@@ -222,7 +224,7 @@ export function WorkoutsDashboard() {
 
       if (!lapsResponse.ok) {
         const data = await lapsResponse.json()
-        throw new Error(data.error || "Kunne ikke hente laps")
+        throw new Error(data.error || "Could not fetch laps")
       }
 
       const laps: StravaLap[] = await lapsResponse.json()
@@ -230,6 +232,13 @@ export function WorkoutsDashboard() {
       if (streamsResponse.ok) {
         const streamData: HeartRateStream = await streamsResponse.json()
         setActivityStreams((prev) => ({ ...prev, [activityId]: streamData }))
+      }
+
+      // Handle empty laps array
+      if (!laps || laps.length === 0) {
+        setActivityLaps((prev) => ({ ...prev, [activityId]: [] }))
+        setRawActivityLaps((prev) => ({ ...prev, [activityId]: [] }))
+        return
       }
 
       const lapsWithOriginal = laps.map((lap) => ({
@@ -243,7 +252,7 @@ export function WorkoutsDashboard() {
       setActivityLaps((prev) => ({ ...prev, [activityId]: groupedLaps }))
       setRawActivityLaps((prev) => ({ ...prev, [activityId]: analyzedLaps }))
     } catch (err) {
-      setActivitiesError(err instanceof Error ? err.message : "Kunne ikke hente laps")
+      setActivitiesError(err instanceof Error ? err.message : "Could not fetch laps")
     } finally {
       setLoadingLaps(null)
     }
@@ -280,7 +289,7 @@ export function WorkoutsDashboard() {
       const response = await fetch(`/api/strava/activity/${numericId}`)
       const data = await response.json()
 
-      if (!response.ok) throw new Error(data.error || "Kunne ikke hente aktivitet")
+      if (!response.ok) throw new Error(data.error || "Could not fetch activity")
 
       setActivities((prev) => [data, ...prev])
       setSpecificActivityId("")
@@ -407,14 +416,14 @@ export function WorkoutsDashboard() {
 
       if (!response.ok) {
         const data = await response.json()
-        throw new Error(data.error || "Kunne ikke lagre")
+        throw new Error(data.error || "Could not save")
       }
 
       await fetchSavedActivities()
       cancelSaving()
       setView("home")
     } catch (err) {
-      setActivitiesError(err instanceof Error ? err.message : "Kunne ikke lagre økt")
+      setActivitiesError(err instanceof Error ? err.message : "Could not save workout")
     } finally {
       setIsSaving(false)
     }
@@ -507,7 +516,7 @@ export function WorkoutsDashboard() {
                         <div>
                           <span className="font-semibold text-foreground">{category}</span>
                           <p className="text-sm text-muted-foreground">
-                            {categoryActivities.length} økt{categoryActivities.length !== 1 ? "er" : ""}
+                            {categoryActivities.length} workout{categoryActivities.length !== 1 ? "s" : ""}
                           </p>
                         </div>
                       </div>
@@ -561,13 +570,13 @@ export function WorkoutsDashboard() {
           className="mb-4 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
-          Tilbake
+          Back
         </button>
 
         <div className="mb-6">
-          <h1 className="mb-2 text-2xl font-bold tracking-tight text-foreground">Legg til ny økt</h1>
+          <h1 className="mb-2 text-2xl font-bold tracking-tight text-foreground">Add new workout</h1>
           <p className="text-sm text-muted-foreground">
-            Hent økter fra Strava eller legg til manuelt med aktivitets-ID
+            Fetch workouts from Strava or add manually with activity ID
           </p>
         </div>
 
@@ -578,9 +587,9 @@ export function WorkoutsDashboard() {
                 <StravaLogo className="h-8 w-8" />
               </div>
               <div>
-                <h3 className="font-semibold text-foreground">Koble til Strava</h3>
+                <h3 className="font-semibold text-foreground">Connect to Strava</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Hent dine løpeøkter direkte fra Strava
+                  Fetch your running workouts directly from Strava
                 </p>
               </div>
 
@@ -593,12 +602,12 @@ export function WorkoutsDashboard() {
                 {isLoading ? (
                   <>
                     <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                    Venter...
+                    Waiting...
                   </>
                 ) : (
                   <>
                     <ExternalLink className="mr-2 h-4 w-4" />
-                    Koble til Strava
+                    Connect to Strava
                   </>
                 )}
               </Button>
@@ -606,7 +615,7 @@ export function WorkoutsDashboard() {
                 onClick={loadMockData}
                 className="text-xs text-muted-foreground underline hover:text-foreground"
               >
-                Test med eksempeldata
+                Test with sample data
               </button>
             </div>
           </div>
@@ -615,7 +624,7 @@ export function WorkoutsDashboard() {
             {/* Add specific activity - now at the top */}
             <div className="rounded-xl border border-border bg-card p-4">
               <p className="mb-2 text-sm font-medium text-foreground">
-                Legg til økt med ID eller URL
+                Add workout with ID or URL
               </p>
               <div className="flex gap-2">
                 <Input
@@ -644,7 +653,7 @@ export function WorkoutsDashboard() {
               <div className="flex items-center gap-2">
                 <StravaLogo className="h-5 w-5" />
                 <span className="text-sm font-medium">
-                  {isTestMode ? "Testmodus" : `${activities.length} siste økter`}
+                  {isTestMode ? "Test mode" : `${activities.length} recent workouts`}
                 </span>
               </div>
               <div className="flex gap-2">
@@ -661,7 +670,7 @@ export function WorkoutsDashboard() {
                     setIsTestMode(false)
                   }}
                 >
-                  Koble fra
+                  Disconnect
                 </Button>
               </div>
             </div>
@@ -696,7 +705,7 @@ export function WorkoutsDashboard() {
                             <span className="font-medium text-foreground truncate">{activity.name}</span>
                             {saved && (
                               <span className="shrink-0 rounded bg-green-500/20 px-1.5 py-0.5 text-xs text-green-600">
-                                Lagret
+                                Saved
                               </span>
                             )}
                           </div>
@@ -720,7 +729,7 @@ export function WorkoutsDashboard() {
                               {!saved && !saving && (
                                 <Button onClick={() => startSaving(activity.id)} className="mb-4 gap-2">
                                   <Save className="h-4 w-4" />
-                                  Lagre økt
+                                  Save workout
                                 </Button>
                               )}
 
@@ -728,9 +737,9 @@ export function WorkoutsDashboard() {
                                 <div className="mb-4 rounded-lg border border-border bg-muted/50 p-4">
                                   {saveStep === "edit-pace" ? (
                                     <>
-                                      <h4 className="mb-1 font-medium">Rediger pace for intervaller</h4>
+                                      <h4 className="mb-1 font-medium">Edit pace for intervals</h4>
                                       <p className="mb-3 text-xs text-muted-foreground">
-                                        Overstyr pace hvis Strava-data ikke stemmer
+                                        Override pace if Strava data is incorrect
                                       </p>
                                       
                                       <div className="space-y-2 mb-4">
@@ -772,28 +781,28 @@ export function WorkoutsDashboard() {
                                       
                                       <div className="flex gap-2">
                                         <Button onClick={() => setSaveStep("category")} className="gap-2">
-                                          Neste
+                                          Next
                                         </Button>
                                         <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
-                                          Avbryt
+                                          Cancel
                                         </Button>
                                       </div>
                                     </>
                                   ) : (
                                     <>
-                                      <h4 className="mb-3 font-medium">Kategori og labels</h4>
+                                      <h4 className="mb-3 font-medium">Category and labels</h4>
                                       
                                       {/* Description from Strava */}
                                       {activity.description && (
                                         <div className="mb-4 rounded-lg bg-muted/50 p-3">
-                                          <label className="mb-1 block text-xs font-medium text-muted-foreground">Beskrivelse fra Strava</label>
+                                          <label className="mb-1 block text-xs font-medium text-muted-foreground">Description from Strava</label>
                                           <p className="text-sm text-foreground whitespace-pre-wrap">{activity.description}</p>
                                         </div>
                                       )}
                                       
                                       {/* Category */}
                                       <div className="mb-4">
-                                        <label className="mb-2 block text-sm text-muted-foreground">Kategori</label>
+                                        <label className="mb-2 block text-sm text-muted-foreground">Category</label>
                                         
                                         {/* Existing categories as clickable chips */}
                                         {savedCategories.length > 0 && (
@@ -817,7 +826,7 @@ export function WorkoutsDashboard() {
                                         {/* Input for new category */}
                                         <div className="flex gap-2">
                                           <Input
-                                            placeholder="Skriv ny kategori (f.eks. 6x6min)"
+                                            placeholder="Enter new category (e.g. 6x6min)"
                                             value={savedCategories.includes(selectedCategory) ? "" : selectedCategory}
                                             onChange={(e) => setSelectedCategory(e.target.value)}
                                             className="text-sm"
@@ -825,7 +834,7 @@ export function WorkoutsDashboard() {
                                         </div>
                                         {selectedCategory && !savedCategories.includes(selectedCategory) && (
                                           <p className="mt-1 text-xs text-muted-foreground">
-                                            Ny kategori: <span className="font-medium text-foreground">{selectedCategory}</span>
+                                            New category: <span className="font-medium text-foreground">{selectedCategory}</span>
                                           </p>
                                         )}
                                       </div>
@@ -877,7 +886,7 @@ export function WorkoutsDashboard() {
                                       {/* Private note from Strava */}
                                       {activity.private_note && (
                                         <div className="mb-4 rounded-lg bg-blue-500/10 p-3">
-                                          <label className="mb-1 block text-xs font-medium text-blue-600">Privat notat fra Strava</label>
+                                          <label className="mb-1 block text-xs font-medium text-blue-600">Private note from Strava</label>
                                           <p className="text-sm text-foreground whitespace-pre-wrap">{activity.private_note}</p>
                                         </div>
                                       )}
@@ -885,10 +894,10 @@ export function WorkoutsDashboard() {
                                       {/* Additional private note */}
                                       <div className="mb-4">
                                         <label className="mb-1 block text-sm text-muted-foreground">
-                                          {activity.private_note ? "Legg til eget notat (valgfritt)" : "Privat notat (valgfritt)"}
+                                          {activity.private_note ? "Add your own note (optional)" : "Private note (optional)"}
                                         </label>
                                         <textarea
-                                          placeholder="Legg til et privat notat om økten..."
+                                          placeholder="Add a private note about the workout..."
                                           value={privateNote}
                                           onChange={(e) => setPrivateNote(e.target.value)}
                                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none"
@@ -907,13 +916,13 @@ export function WorkoutsDashboard() {
                                           ) : (
                                             <Check className="h-4 w-4" />
                                           )}
-                                          Lagre
+                                          Save
                                         </Button>
                                         <Button variant="outline" onClick={() => setSaveStep("edit-pace")} className="bg-transparent">
-                                          Tilbake
+                                          Back
                                         </Button>
                                         <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
-                                          Avbryt
+                                          Cancel
                                         </Button>
                                       </div>
                                     </>
@@ -922,9 +931,13 @@ export function WorkoutsDashboard() {
                               )}
 
                               {/* Laps */}
-                              {laps && laps.length > 0 && (
+                              {!laps || laps.length === 0 ? (
+                                <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
+                                  No laps data available for this activity
+                                </div>
+                              ) : (
                                 <div className="space-y-2">
-                                  <h4 className="text-sm font-medium text-muted-foreground">Intervaller</h4>
+                                  <h4 className="text-sm font-medium text-muted-foreground">Intervals</h4>
                                   <ActivityLaps laps={laps} stream={stream} />
                                 </div>
                               )}
@@ -968,7 +981,8 @@ function SavedActivityCard({
   onDelete: () => void
 }) {
   const { minHR, maxHR } = saved.streams ? getHRRange(saved.streams.heartrate || []) : { minHR: 0, maxHR: 0 }
-  const laps = saved.laps || []
+  // Ensure laps is always an array - handle null, undefined, or non-array values
+  const laps: AnalyzedLap[] = Array.isArray(saved.laps) ? saved.laps : []
 
   return (
     <div className={`rounded-xl border transition-all ${isExpanded ? "border-primary/50 bg-primary/5" : "border-border bg-card"}`}>
@@ -1008,20 +1022,20 @@ function SavedActivityCard({
             <div className="mb-4 space-y-2">
               {saved.description && (
                 <div className="rounded-lg bg-muted/50 p-3">
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Beskrivelse</label>
+                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Description</label>
                   <p className="text-sm text-foreground whitespace-pre-wrap">{saved.description}</p>
                 </div>
               )}
               {saved.private_note && (
                 <div className="rounded-lg bg-blue-500/10 p-3">
-                  <label className="mb-1 block text-xs font-medium text-blue-600">Privat notat</label>
+                  <label className="mb-1 block text-xs font-medium text-blue-600">Private note</label>
                   <p className="text-sm text-foreground whitespace-pre-wrap">{saved.private_note}</p>
                 </div>
               )}
             </div>
           )}
           
-          {laps.length > 0 ? (
+          {laps && laps.length > 0 ? (
             <div className="space-y-2">
               {(() => {
                 let workLapCounter = 0
@@ -1096,6 +1110,15 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
   const { minHR, maxHR } = getHRRange(stream?.heartrate || laps)
   let lapCounter = 0
 
+  // Handle empty laps
+  if (!laps || laps.length === 0) {
+    return (
+      <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
+        Ingen laps data tilgjengelig for denne aktiviteten
+      </div>
+    )
+  }
+
   // Flatten lap groups - we don't show group summaries in add-workout view (that's Bislett-specific)
   const flatLaps: AnalyzedLap[] = []
   for (const item of laps) {
@@ -1104,6 +1127,14 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
     } else {
       flatLaps.push(item)
     }
+  }
+
+  if (flatLaps.length === 0) {
+    return (
+      <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
+        Ingen laps data tilgjengelig for denne aktiviteten
+      </div>
+    )
   }
 
   return (
