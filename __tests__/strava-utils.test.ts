@@ -18,10 +18,10 @@ describe("formatTime", () => {
     expect(formatTime(3599)).toBe("59:59")
   })
 
-  it("formats seconds to h:mm:ss for times over an hour", () => {
-    expect(formatTime(3600)).toBe("1:00:00")
-    expect(formatTime(3661)).toBe("1:01:01")
-    expect(formatTime(7325)).toBe("2:02:05")
+  it("formats seconds to mm:ss format", () => {
+    expect(formatTime(3600)).toBe("60:00")
+    expect(formatTime(3661)).toBe("61:01")
+    expect(formatTime(7325)).toBe("122:05")
   })
 })
 

@@ -55,8 +55,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import Link from "next/link"
-import Image from "next/image"
-import { StravaLogo } from "@/components/strava-logo" // Declare StravaLogo
 
 // Types for saved activities from DB
 type SavedActivityDB = {
@@ -131,13 +129,6 @@ export function WorkoutsDashboard() {
     setIsLoadingSaved(true)
     try {
       const response = await fetch("/api/saved-activities")
-      if (response.status === 401) {
-        // Not authenticated, don't show error, just empty state
-        setSavedActivities([])
-        setSavedCategories([])
-        setSavedLabels([])
-        return
-      }
       if (response.ok) {
         const data = await response.json()
         setSavedActivities(data.activities || [])
@@ -191,8 +182,6 @@ export function WorkoutsDashboard() {
   }, [])
 
   const {
-    status: authStatus,
-    user: authUser,
     isConnected,
     isLoading: isAuthLoading,
     error: authError,
@@ -201,8 +190,8 @@ export function WorkoutsDashboard() {
     disconnect: authDisconnect,
   } = useStravaAuth(fetchActivities)
 
-  const disconnect = useCallback(async () => {
-    await authDisconnect()
+  const disconnect = useCallback(() => {
+    authDisconnect()
     clearActivitiesCache()
     setActivities([])
     setActivityLaps({})
@@ -210,9 +199,6 @@ export function WorkoutsDashboard() {
     setActivityStreams({})
     setExpandedActivity(null)
     setIsTestMode(false)
-    setSavedActivities([])
-    setSavedCategories([])
-    setSavedLabels([])
   }, [authDisconnect])
 
   const loadMockData = useCallback(() => {
@@ -469,143 +455,29 @@ export function WorkoutsDashboard() {
 
   // Home view
   if (view === "home") {
-    // Loading state
-    if (authStatus === "loading") {
-      return (
-        <div className="min-h-screen bg-background p-4 md:p-8">
-          <div className="mx-auto max-w-2xl lg:max-w-4xl">
-            <div className="flex items-center justify-center py-16">
-              <RefreshCw className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          </div>
-        </div>
-      )
-    }
-
-    // Unauthenticated state
-    if (authStatus === "unauthenticated" || authStatus === "expired") {
-      return (
-        <div className="min-h-screen bg-background p-4 md:p-8">
-          <div className="mx-auto max-w-2xl lg:max-w-4xl">
-            {/* Header */}
-            <div className="mb-8">
-              <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-                Treningslogg
-              </h1>
-              <p className="text-muted-foreground">
-                Lagre og sammenlign treningsøkter over tid. Kategoriser økter og legg til labels for detaljert analyse.
-              </p>
-            </div>
-
-            {/* Login CTA */}
-            <div className="rounded-2xl border border-border bg-card p-8 text-center">
-              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#FC4C02]/10">
-                <StravaLogo className="h-8 w-8 text-[#FC4C02]" />
-              </div>
-              
-              {authStatus === "expired" ? (
-                <>
-                  <h2 className="mb-2 text-xl font-semibold text-foreground">Session utløpt</h2>
-                  <p className="mb-6 text-muted-foreground">
-                    Din Strava-tilkobling har utløpt. Logg inn på nytt for å se og lagre økter.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <h2 className="mb-2 text-xl font-semibold text-foreground">Koble til Strava</h2>
-                  <p className="mb-6 text-muted-foreground">
-                    Logg inn med Strava for å se dine treningsøkter og lagre dem i treningsloggen.
-                  </p>
-                </>
-              )}
-              
-              <Button 
-                onClick={connect} 
-                disabled={isAuthLoading || !stravaAuthUrl}
-                className="gap-2 bg-[#FC4C02] hover:bg-[#e04402] text-white"
-                size="lg"
-              >
-                {isAuthLoading ? (
-                  <RefreshCw className="h-5 w-5 animate-spin" />
-                ) : (
-                  <StravaLogo className="h-5 w-5" />
-                )}
-                {authStatus === "expired" ? "Logg inn på nytt" : "Koble til Strava"}
-              </Button>
-              
-              {authError && (
-                <p className="mt-4 text-sm text-destructive">{authError}</p>
-              )}
-            </div>
-
-            {/* Bislett calculator link - always available */}
-            <div className="mt-6 text-center">
-              <Link href="/bislett">
-                <Button variant="outline" className="gap-2 bg-transparent">
-                  <Calculator className="h-4 w-4" />
-                  Bislett-kalkulator
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </div>
-      )
-    }
-
-    // Authenticated state
     return (
       <div className="min-h-screen bg-background p-4 md:p-8">
         <div className="mx-auto max-w-2xl lg:max-w-4xl">
-          {/* Header with user info */}
-          <div className="mb-8 flex items-start justify-between">
-            <div>
-              <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-                Treningslogg
-              </h1>
-              <p className="text-muted-foreground">
-                Lagre og sammenlign treningsøkter over tid. Kategoriser økter og legg til labels for detaljert analyse.
-              </p>
-            </div>
-            
-            {/* User badge */}
-            {authUser && (
-              <div className="flex items-center gap-3 rounded-full border border-border bg-card px-4 py-2">
-                {authUser.avatar ? (
-                  <Image
-                    src={authUser.avatar || "/placeholder.svg"}
-                    alt={authUser.name}
-                    width={32}
-                    height={32}
-                    className="rounded-full"
-                  />
-                ) : (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-                    <span className="text-sm font-medium text-primary">
-                      {authUser.firstName?.[0] || "?"}
-                    </span>
-                  </div>
-                )}
-                <span className="text-sm font-medium text-foreground hidden sm:inline">{authUser.name}</span>
-                <button
-                  onClick={disconnect}
-                  className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  Logg ut
-                </button>
-              </div>
-            )}
+          {/* Header */}
+          <div className="mb-8">
+            <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+             That Workout
+            </h1>
+            <p className="text-muted-foreground">
+              Save and compare workouts over time. Categorize sessions and add labels for detailed analysis.
+            </p>
           </div>
 
           {/* Actions */}
           <div className="mb-6 flex flex-wrap gap-3">
             <Button onClick={() => setView("add-workout")} className="gap-2">
               <Plus className="h-4 w-4" />
-              Legg til ny økt
+              Add workout
             </Button>
             <Link href="/bislett">
               <Button variant="outline" className="gap-2 bg-transparent">
                 <Calculator className="h-4 w-4" />
-                Bislett-kalkulator
+                Bislett-calculator
               </Button>
             </Link>
           </div>
@@ -617,7 +489,7 @@ export function WorkoutsDashboard() {
             </div>
           ) : Object.keys(activitiesByCategory).length > 0 ? (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-foreground">Dine øktkategorier</h2>
+              <h2 className="text-lg font-semibold text-foreground">Your workouts</h2>
               <div className="space-y-3">
                 {Object.entries(activitiesByCategory).map(([category, categoryActivities]) => (
                   <div 
@@ -665,13 +537,13 @@ export function WorkoutsDashboard() {
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
                 <Activity className="h-6 w-6 text-muted-foreground" />
               </div>
-              <h3 className="font-medium text-foreground">Ingen lagrede økter enda</h3>
+              <h3 className="font-medium text-foreground">No workouts saved yet</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Legg til din første økt fra Strava for å komme i gang
+                Add workout from Strava to get started
               </p>
               <Button onClick={() => setView("add-workout")} className="mt-4 gap-2">
                 <Plus className="h-4 w-4" />
-                Legg til økt
+                Add workout
               </Button>
             </div>
           )}
@@ -703,9 +575,7 @@ export function WorkoutsDashboard() {
           <div className="rounded-2xl border border-border bg-card p-6">
             <div className="flex flex-col items-center gap-4 text-center">
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#fc4c02]/10">
-                <svg viewBox="0 0 24 24" className="fill-[#fc4c02] h-8 w-8">
-                  <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
-                </svg>
+                <StravaLogo className="h-8 w-8" />
               </div>
               <div>
                 <h3 className="font-semibold text-foreground">Koble til Strava</h3>
@@ -772,9 +642,7 @@ export function WorkoutsDashboard() {
 
             <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3">
               <div className="flex items-center gap-2">
-                <svg viewBox="0 0 24 24" className="fill-[#fc4c02] h-5 w-5">
-                  <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
-                </svg>
+                <StravaLogo className="h-5 w-5" />
                 <span className="text-sm font-medium">
                   {isTestMode ? "Testmodus" : `${activities.length} siste økter`}
                 </span>
@@ -1067,6 +935,7 @@ export function WorkoutsDashboard() {
                     </div>
                   )
                 })}
+
               </div>
             )}
           </div>
@@ -1077,6 +946,14 @@ export function WorkoutsDashboard() {
 }
 
 // Sub-components
+function StravaLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`fill-[#fc4c02] ${className}`}>
+      <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L10.463 0l-7 13.828h4.169" />
+    </svg>
+  )
+}
+
 function SavedActivityCard({
   saved,
   isExpanded,
