@@ -53,10 +53,17 @@ export default function StravaCallbackPage() {
         setStatus("success")
 
         if (window.opener) {
-          window.opener.postMessage({ type: "STRAVA_AUTH_SUCCESS" }, window.location.origin)
+          // Send success message with user info
+          window.opener.postMessage({ 
+            type: "STRAVA_AUTH_SUCCESS",
+            user: {
+              athlete_id: data.athlete_id,
+              athlete_name: data.athlete_name,
+            }
+          }, window.location.origin)
           setTimeout(() => window.close(), 1000)
         } else {
-          // Not in popup, redirect to home
+          // Not in popup, redirect to home - the page will refresh auth state on load
           setTimeout(() => {
             window.location.href = "/"
           }, 1000)
