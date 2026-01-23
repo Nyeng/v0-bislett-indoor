@@ -209,18 +209,15 @@ export function BislettCalculator() {
 
   return (
     <div className="min-h-screen bg-background p-4 pt-6 md:p-8 md:pt-8">
-      <div className="mx-auto max-w-lg lg:max-w-2xl xl:max-w-3xl">
+      <div className="mx-auto max-w-2xl lg:max-w-4xl">
         {/* Back link */}
-        <Link href="/" className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+        <Link href="/" className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
           Back to workouts
         </Link>
 
         {/* Header */}
-        <div className="mb-8 text-center">
-          <div className="mb-4 inline-flex items-center justify-center rounded-full bg-primary/10 p-3">
-            <Target className="h-8 w-8 text-primary" />
-          </div>
+        <div className="mb-8">
           <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">Bislett Calculator</h1>
           <p className="text-muted-foreground">Calculate pace and speed for indoor running</p>
           <div className="mt-2 inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
@@ -228,17 +225,17 @@ export function BislettCalculator() {
           </div>
         </div>
 
-        <div className="mb-6 flex gap-2">
+        <div className="mb-6 flex gap-3">
           <Button
             variant={!showStrava ? "default" : "secondary"}
             onClick={() => setShowStrava(false)}
-            className="flex-1"
+            className="gap-2"
           >
-            <Plus className="mr-2 h-4 w-4" />
+            <Plus className="h-4 w-4" />
             Manual
           </Button>
-          <Button variant={showStrava ? "default" : "secondary"} onClick={() => setShowStrava(true)} className="flex-1">
-            <Link2 className="mr-2 h-4 w-4" />
+          <Button variant={showStrava ? "default" : "secondary"} onClick={() => setShowStrava(true)} className="gap-2">
+            <Link2 className="h-4 w-4" />
             Strava
           </Button>
         </div>
