@@ -403,7 +403,7 @@ function ConnectionHeader({
           <p className="text-sm font-medium text-foreground">
             {isTestMode ? "Strava (Test mode)" : "Strava connected"}
           </p>
-          <p className="text-xs text-muted-foreground">{activitiesCount} løpeaktiviteter funnet</p>
+          <p className="text-xs text-muted-foreground">{activitiesCount} running activities found</p>
         </div>
       </div>
       <div className="flex gap-2">
