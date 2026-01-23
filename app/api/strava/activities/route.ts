@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { getValidAccessToken } from "@/lib/strava-token-service"
 
+export const revalidate = 300 // Revalidate every 5 minutes
+
 export async function GET() {
   try {
     const cookieStore = await cookies()

@@ -144,6 +144,13 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
         setActivityStreams((prev) => ({ ...prev, [activityId]: streamData }))
       }
 
+      // Handle empty laps array
+      if (!laps || laps.length === 0) {
+        setActivityLaps((prev) => ({ ...prev, [activityId]: [] }))
+        setRawActivityLaps((prev) => ({ ...prev, [activityId]: [] }))
+        return
+      }
+
       const lapsWithOriginal = laps.map((lap) => ({
         ...lap,
         original_distance: lap.distance,
@@ -160,6 +167,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       setLoadingLaps(null)
     }
   }
+
 
   const selectActivity = async (activityId: number) => {
     setExpandedActivity(activityId)

@@ -71,6 +71,8 @@ type SavedActivityDB = {
   labels: string[]
   streams: { heartrate?: number[]; time?: number[] } | null
   laps: AnalyzedLap[] | null
+  description?: string | null
+  private_note?: string | null
   created_at: string
 }
 
@@ -230,6 +232,13 @@ export function WorkoutsDashboard() {
       if (streamsResponse.ok) {
         const streamData: HeartRateStream = await streamsResponse.json()
         setActivityStreams((prev) => ({ ...prev, [activityId]: streamData }))
+      }
+
+      // Handle empty laps array
+      if (!laps || laps.length === 0) {
+        setActivityLaps((prev) => ({ ...prev, [activityId]: [] }))
+        setRawActivityLaps((prev) => ({ ...prev, [activityId]: [] }))
+        return
       }
 
       const lapsWithOriginal = laps.map((lap) => ({
@@ -922,7 +931,11 @@ export function WorkoutsDashboard() {
                               )}
 
                               {/* Laps */}
-                              {laps && laps.length > 0 && (
+                              {!laps || laps.length === 0 ? (
+                                <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
+                                  Ingen laps data tilgjengelig for denne aktiviteten
+                                </div>
+                              ) : (
                                 <div className="space-y-2">
                                   <h4 className="text-sm font-medium text-muted-foreground">Intervaller</h4>
                                   <ActivityLaps laps={laps} stream={stream} />
@@ -968,7 +981,8 @@ function SavedActivityCard({
   onDelete: () => void
 }) {
   const { minHR, maxHR } = saved.streams ? getHRRange(saved.streams.heartrate || []) : { minHR: 0, maxHR: 0 }
-  const laps = saved.laps || []
+  // Ensure laps is always an array - handle null, undefined, or non-array values
+  const laps: AnalyzedLap[] = Array.isArray(saved.laps) ? saved.laps : []
 
   return (
     <div className={`rounded-xl border transition-all ${isExpanded ? "border-primary/50 bg-primary/5" : "border-border bg-card"}`}>
@@ -1021,7 +1035,7 @@ function SavedActivityCard({
             </div>
           )}
           
-          {laps.length > 0 ? (
+          {laps && laps.length > 0 ? (
             <div className="space-y-2">
               {(() => {
                 let workLapCounter = 0
@@ -1096,6 +1110,15 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
   const { minHR, maxHR } = getHRRange(stream?.heartrate || laps)
   let lapCounter = 0
 
+  // Handle empty laps
+  if (!laps || laps.length === 0) {
+    return (
+      <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
+        Ingen laps data tilgjengelig for denne aktiviteten
+      </div>
+    )
+  }
+
   // Flatten lap groups - we don't show group summaries in add-workout view (that's Bislett-specific)
   const flatLaps: AnalyzedLap[] = []
   for (const item of laps) {
@@ -1104,6 +1127,14 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
     } else {
       flatLaps.push(item)
     }
+  }
+
+  if (flatLaps.length === 0) {
+    return (
+      <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
+        Ingen laps data tilgjengelig for denne aktiviteten
+      </div>
+    )
   }
 
   return (
