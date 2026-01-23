@@ -17,6 +17,15 @@ export async function GET() {
       return NextResponse.json({ error: "Ugyldig sesjon" }, { status: 401 })
     }
 
+    // Verify token is still valid
+    const { getValidAccessToken } = await import("@/lib/strava-token-service")
+    const accessToken = await getValidAccessToken(sessionId)
+    if (!accessToken) {
+      return NextResponse.json({ 
+        error: "Session utløpt, logg inn på nytt" 
+      }, { status: 401 })
+    }
+
     const [activities, categories, labels] = await Promise.all([
       getSavedActivities(token.strava_athlete_id),
       getCategories(token.strava_athlete_id),
