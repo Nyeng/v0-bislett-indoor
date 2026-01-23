@@ -144,7 +144,8 @@ export function WorkoutsDashboard() {
         setSavedCategories(data.categories || [])
         setSavedLabels(data.labels || [])
       } else if (response.status === 401) {
-        // Session expired, just clear data - auth hook will handle status update
+        // Session expired, refresh auth
+        await refreshAuth()
         setSavedActivities([])
         setSavedCategories([])
         setSavedLabels([])
@@ -154,7 +155,7 @@ export function WorkoutsDashboard() {
     } finally {
       setIsLoadingSaved(false)
     }
-  }, [authStatus])
+  }, [authStatus, refreshAuth])
 
   // Load saved activities when authenticated
   useEffect(() => {
@@ -207,12 +208,9 @@ export function WorkoutsDashboard() {
     connect,
   } = useStravaAuth(() => {
     // Refresh auth and activities after successful connection
-    // Small delay to ensure session cookie is set
-    setTimeout(() => {
-      refreshAuth()
-      fetchActivities(true)
-      fetchSavedActivities()
-    }, 300)
+    refreshAuth()
+    fetchActivities(true)
+    fetchSavedActivities()
   })
 
   const handleLogout = useCallback(async () => {
