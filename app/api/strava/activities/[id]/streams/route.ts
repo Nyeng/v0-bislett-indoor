@@ -10,12 +10,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const sessionId = cookieStore.get("strava_session")?.value
 
     if (!sessionId) {
-      return NextResponse.json({ error: "Ikke innlogget" }, { status: 401 })
+      return NextResponse.json({ error: "Not logged in" }, { status: 401 })
     }
 
     const token = await getValidAccessToken(sessionId)
     if (!token) {
-      return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
+      return NextResponse.json({ error: "Token expired" }, { status: 401 })
     }
 
     const response = await fetch(
@@ -25,12 +25,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     if (!response.ok) {
       if (response.status === 401) {
-        return NextResponse.json({ error: "Token utløpt" }, { status: 401 })
+        return NextResponse.json({ error: "Token expired" }, { status: 401 })
       }
       if (response.status === 404) {
         return NextResponse.json({ heartrate: null, time: null })
       }
-      return NextResponse.json({ error: "Kunne ikke hente streams" }, { status: response.status })
+      return NextResponse.json({ error: "Could not fetch streams" }, { status: response.status })
     }
 
     const data = await response.json()
@@ -51,6 +51,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ heartrate, time })
   } catch (error) {
     console.error("Strava streams error:", error)
-    return NextResponse.json({ error: "Kunne ikke hente streams" }, { status: 500 })
+    return NextResponse.json({ error: "Could not fetch streams" }, { status: 500 })
   }
 }

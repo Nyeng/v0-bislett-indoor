@@ -14,9 +14,9 @@ export default function StravaCallbackPage() {
 
     if (errorParam) {
       setStatus("error")
-      setError("Tilgang ble nektet")
+      setError("Access denied")
       if (window.opener) {
-        window.opener.postMessage({ type: "STRAVA_AUTH_ERROR", error: "Tilgang ble nektet" }, window.location.origin)
+        window.opener.postMessage({ type: "STRAVA_AUTH_ERROR", error: "Access denied" }, window.location.origin)
         setTimeout(() => window.close(), 1500)
       }
       return
@@ -24,9 +24,9 @@ export default function StravaCallbackPage() {
 
     if (!code) {
       setStatus("error")
-      setError("Ingen autorisasjonskode mottatt")
+      setError("No authorization code received")
       if (window.opener) {
-        window.opener.postMessage({ type: "STRAVA_AUTH_ERROR", error: "Ingen autorisasjonskode mottatt" }, window.location.origin)
+        window.opener.postMessage({ type: "STRAVA_AUTH_ERROR", error: "No authorization code received" }, window.location.origin)
         setTimeout(() => window.close(), 1500)
       }
       return
@@ -41,13 +41,13 @@ export default function StravaCallbackPage() {
         })
 
         if (!response.ok) {
-          throw new Error("Kunne ikke koble til Strava")
+          throw new Error("Could not connect to Strava")
         }
 
         const data = await response.json()
 
         if (!data.success) {
-          throw new Error(data.error || "Ukjent feil")
+          throw new Error(data.error || "Unknown error")
         }
 
         setStatus("success")
@@ -63,7 +63,7 @@ export default function StravaCallbackPage() {
         }
       } catch (err) {
         setStatus("error")
-        const errorMsg = err instanceof Error ? err.message : "Noe gikk galt"
+        const errorMsg = err instanceof Error ? err.message : "Something went wrong"
         setError(errorMsg)
         if (window.opener) {
           window.opener.postMessage({ type: "STRAVA_AUTH_ERROR", error: errorMsg }, window.location.origin)
@@ -81,22 +81,22 @@ export default function StravaCallbackPage() {
         {status === "loading" && (
           <div className="flex flex-col items-center gap-4">
             <RefreshCw className="h-12 w-12 animate-spin text-[#fc4c02]" />
-            <p className="text-lg text-foreground">Kobler til Strava...</p>
+            <p className="text-lg text-foreground">Connecting to Strava...</p>
           </div>
         )}
         {status === "success" && (
           <div className="flex flex-col items-center gap-4">
             <CheckCircle className="h-12 w-12 text-green-500" />
-            <p className="text-lg text-foreground">Tilkoblet!</p>
-            <p className="text-sm text-muted-foreground">Dette vinduet lukkes automatisk...</p>
+            <p className="text-lg text-foreground">Connected!</p>
+            <p className="text-sm text-muted-foreground">This window will close automatically...</p>
           </div>
         )}
         {status === "error" && (
           <div className="flex flex-col items-center gap-4">
             <XCircle className="h-12 w-12 text-destructive" />
-            <p className="text-lg text-foreground">Noe gikk galt</p>
+            <p className="text-lg text-foreground">Something went wrong</p>
             <p className="text-sm text-muted-foreground">{error}</p>
-            <p className="text-xs text-muted-foreground">Vinduet lukkes automatisk...</p>
+            <p className="text-xs text-muted-foreground">This window will close automatically...</p>
           </div>
         )}
       </div>

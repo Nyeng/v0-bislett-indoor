@@ -169,7 +169,7 @@ export function LapCard({
             <span className="font-mono text-sm font-semibold text-foreground">{formatPace(displayPace)} /km</span>
             {hasOverride && <span className="text-xs text-blue-500" title="Manuelt justert">*</span>}
           </div>
-          <div className="text-xs text-muted-foreground">{displaySpeed.toFixed(1)} km/t</div>
+          <div className="text-xs text-muted-foreground">{displaySpeed.toFixed(1)} km/h</div>
         </div>
       </div>
       {heartrateData && heartrateData.length > 0 && (
@@ -209,16 +209,16 @@ export function GroupSummaryCard({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-medium text-green-500">Snitt for {lapCount} intervaller</span>
+              <span className="font-medium text-green-500">Average for {lapCount} intervals</span>
             </div>
             <div className="text-xs text-muted-foreground">
-              {formatTime(totalTime)} totalt · {formatDistance(totalDistance)} km
+              {formatTime(totalTime)} total · {formatDistance(totalDistance)} km
             </div>
           </div>
         </div>
         <div className="text-right">
           <div className="font-mono text-sm font-semibold text-green-500">{formatPace(avgPacePerKm)} /km</div>
-          <div className="text-xs text-muted-foreground">{avgSpeedKmh.toFixed(1)} km/t</div>
+          <div className="text-xs text-muted-foreground">{avgSpeedKmh.toFixed(1)} km/h</div>
         </div>
       </div>
     </div>

@@ -65,7 +65,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.error || "Kunne ikke hente aktiviteter")
+        throw new Error(data.error || "Could not fetch activities")
       }
 
       const indoorRuns = data.filter(
@@ -134,7 +134,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
 
       if (!lapsResponse.ok) {
         const data = await lapsResponse.json()
-        throw new Error(data.error || "Kunne ikke hente laps")
+        throw new Error(data.error || "Could not fetch laps")
       }
 
       const laps: StravaLap[] = await lapsResponse.json()
@@ -162,7 +162,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       setActivityLaps((prev) => ({ ...prev, [activityId]: groupedLaps }))
       setRawActivityLaps((prev) => ({ ...prev, [activityId]: analyzedLaps }))
     } catch (err) {
-      setActivitiesError(err instanceof Error ? err.message : "Kunne ikke hente laps")
+      setActivitiesError(err instanceof Error ? err.message : "Could not fetch laps")
     } finally {
       setLoadingLaps(null)
     }
@@ -179,7 +179,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
   const fetchSpecificActivity = async () => {
     const numericId = parseActivityId(specificActivityId)
     if (!numericId) {
-      setSpecificError("Ugyldig ID. Bruk aktivitets-ID eller Strava-URL.")
+      setSpecificError("Invalid ID. Use activity ID or Strava URL.")
       return
     }
 
@@ -196,7 +196,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
       const response = await fetch(`/api/strava/activity/${numericId}`)
       const data = await response.json()
 
-      if (!response.ok) throw new Error(data.error || "Kunne ikke hente aktivitet")
+      if (!response.ok) throw new Error(data.error || "Could not fetch activity")
 
       setActivities((prev) => [data, ...prev])
       setSpecificActivityId("")
@@ -267,9 +267,9 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
             <StravaLogo className="h-8 w-8" />
           </div>
           <div>
-            <h3 className="font-semibold text-foreground">Koble til Strava</h3>
+            <h3 className="font-semibold text-foreground">Connect to Strava</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Importer aktiviteter direkte fra Strava for å beregne pace fra Bislett-økter
+              Import activities directly from Strava to calculate pace from Bislett workouts
             </p>
           </div>
 
@@ -282,24 +282,24 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
             {isLoading ? (
               <>
                 <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                Venter på Strava...
+                Waiting for Strava...
               </>
             ) : !stravaAuthUrl ? (
               <>
                 <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                Forbereder...
+                Preparing...
               </>
             ) : (
               <>
                 <ExternalLink className="mr-2 h-4 w-4" />
-                Koble til Strava
+                Connect to Strava
               </>
             )}
           </Button>
 
           <div className="mt-4 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground/80">Forutsetning:</p>
-            <p className="mt-0.5">Kalkulatoren forutsetter at du lapper hver runde (546,5 m). Hvis du glemmer å lappe, estimeres antall runder basert på tid.</p>
+            <p className="font-medium text-foreground/80">Assumption:</p>
+            <p className="mt-0.5">The calculator assumes you lap every round (546.5 m). If you forget to lap, the number of rounds is estimated based on time.</p>
           </div>
         </div>
       </div>
@@ -334,7 +334,7 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
         <EmptyState />
       ) : (
         <div className="space-y-3">
-          <h3 className="text-sm font-medium text-foreground">Dine økter</h3>
+          <h3 className="text-sm font-medium text-foreground">Your workouts</h3>
 
           {activities.map((activity) => (
             <ActivityCard
@@ -362,8 +362,8 @@ export function StravaConnect({ onImportLaps, onLoadMockData }: Props) {
           />
 
           <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground/80">Forutsetning:</p>
-            <p className="mt-0.5">Kalkulatoren forutsetter at du lapper hver runde (546,5 m). Hvis du glemmer å lappe, estimeres antall runder basert på tid.</p>
+            <p className="font-medium text-foreground/80">Assumption:</p>
+            <p className="mt-0.5">The calculator assumes you lap every round (546.5 m). If you forget to lap, the number of rounds is estimated based on time.</p>
           </div>
         </div>
       )}
@@ -401,7 +401,7 @@ function ConnectionHeader({
         </div>
         <div>
           <p className="text-sm font-medium text-foreground">
-            {isTestMode ? "Strava (Test-modus)" : "Strava tilkoblet"}
+            {isTestMode ? "Strava (Test mode)" : "Strava connected"}
           </p>
           <p className="text-xs text-muted-foreground">{activitiesCount} løpeaktiviteter funnet</p>
         </div>
@@ -413,13 +413,13 @@ function ConnectionHeader({
             size="sm"
             onClick={onRefresh}
             disabled={isLoading}
-            title="Hent nye aktiviteter fra Strava"
+            title="Fetch new activities from Strava"
           >
             <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
           </Button>
         )}
         <Button variant="ghost" size="sm" onClick={onDisconnect}>
-          {isTestMode ? "Avslutt test" : "Koble fra"}
+          {isTestMode ? "End test" : "Disconnect"}
         </Button>
       </div>
     </div>
@@ -432,9 +432,9 @@ function EmptyState() {
       <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
         <Calendar className="h-6 w-6 text-muted-foreground" />
       </div>
-      <p className="font-medium text-foreground">Ingen løpeøkter funnet</p>
+      <p className="font-medium text-foreground">No running workouts found</p>
       <p className="mt-2 text-sm text-muted-foreground">
-        Prøv å oppdatere eller sjekk at du har løpeaktiviteter på Strava.
+        Try refreshing or check that you have running activities on Strava.
       </p>
     </div>
   )
@@ -456,12 +456,12 @@ function AddSpecificActivity({
   return (
     <div className="rounded-xl border border-dashed border-border bg-card/50 p-3">
       <p className="mb-2 text-xs font-medium text-muted-foreground">
-        Finner ikke økten din? Legg til manuelt
+        Can't find your workout? Add manually
       </p>
       <div className="flex gap-2">
         <Input
           type="text"
-          placeholder="Aktivitets-ID eller Strava-URL"
+          placeholder="Activity ID or Strava URL"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && onSubmit()}
@@ -479,7 +479,7 @@ function AddSpecificActivity({
       </div>
       {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
       <p className="mt-2 text-[10px] text-muted-foreground">
-        Finn ID-en i Strava-URLen, f.eks. strava.com/activities/<strong>123456789</strong>
+        Find the ID in the Strava URL, e.g. strava.com/activities/<strong>123456789</strong>
       </p>
     </div>
   )
@@ -519,7 +519,7 @@ function ActivityCard({
             <span className="font-semibold text-foreground">{activity.name}</span>
             {isImported && (
               <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                Importert
+                Imported
               </span>
             )}
           </div>

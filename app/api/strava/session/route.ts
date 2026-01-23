@@ -34,6 +34,6 @@ export async function DELETE() {
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error("Session delete error:", error)
-    return NextResponse.json({ error: "Kunne ikke logge ut" }, { status: 500 })
+    return NextResponse.json({ error: "Could not log out" }, { status: 500 })
   }
 }

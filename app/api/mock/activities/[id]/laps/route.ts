@@ -43,7 +43,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   } catch (error) {
     console.error("Mock laps error:", error)
     return NextResponse.json(
-      { error: "Kunne ikke hente mock laps" },
+      { error: "Could not fetch mock laps" },
       { status: 500 },
     )
   }
