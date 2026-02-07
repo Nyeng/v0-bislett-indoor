@@ -10,15 +10,15 @@ import {
   ChevronDown,
   Plus,
   Save,
-  Calculator,
   Tag,
   X,
   Check,
   Activity,
   Trash2,
   ArrowLeft,
+  Info,
 } from "lucide-react"
-import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
+import { analyzeLaps, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard } from "@/components/lap-card"
 import { useStravaAuth } from "@/hooks/use-strava-auth"
@@ -41,20 +41,7 @@ import {
   parseActivityId,
   clearActivitiesCache,
 } from "@/lib/strava-utils"
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import Link from "next/link"
+
 
 // Types for saved activities from DB
 type SavedActivityDB = {
@@ -99,7 +86,8 @@ export function WorkoutsDashboard() {
   const [specificActivityId, setSpecificActivityId] = useState("")
   const [isLoadingSpecific, setIsLoadingSpecific] = useState(false)
   const [specificError, setSpecificError] = useState<string | null>(null)
-  const [expandedBislett, setExpandedBislett] = useState<number | null>(null)
+  const [bislettEnabled, setBislettEnabled] = useState<Record<number, boolean>>({})
+  const [showBislettInfo, setShowBislettInfo] = useState<number | null>(null)
 
   // Session saving state
   const [savingActivity, setSavingActivity] = useState<number | null>(null)
@@ -107,7 +95,6 @@ export function WorkoutsDashboard() {
   const [selectedCategory, setSelectedCategory] = useState<string>("")
   const [selectedLabels, setSelectedLabels] = useState<string[]>([])
   const [newLabel, setNewLabel] = useState("")
-  const [categoryOpen, setCategoryOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [lapOverrides, setLapOverrides] = useState<Record<number, number>>({})
   const [paceInputs, setPaceInputs] = useState<Record<number, string>>({})
@@ -338,24 +325,6 @@ export function WorkoutsDashboard() {
     }
   }
 
-  const handlePaceOverride = (lapIndex: number, value: string) => {
-    // Allow typing freely, just update the input state
-    setPaceInputs((prev) => ({ ...prev, [lapIndex]: value }))
-    
-    // Try to parse and validate
-    const parts = value.split(":")
-    if (parts.length === 2) {
-      const mins = Number.parseInt(parts[0], 10)
-      const secs = Number.parseInt(parts[1], 10)
-      if (!Number.isNaN(mins) && !Number.isNaN(secs) && secs >= 0 && secs < 60) {
-        const totalSeconds = mins * 60 + secs
-        // Validate reasonable pace (2:00 - 10:00 per km)
-        if (totalSeconds >= 120 && totalSeconds <= 600) {
-          setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
-        }
-      }
-    }
-  }
 
   const formatPaceInput = (seconds: number): string => {
     const mins = Math.floor(seconds / 60)
@@ -467,29 +436,24 @@ export function WorkoutsDashboard() {
     return (
       <div className="min-h-screen bg-background p-4 pt-6 md:p-8 md:pt-8">
         <div className="mx-auto max-w-2xl lg:max-w-4xl">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-             That Workout
-            </h1>
-            <p className="text-muted-foreground">
-              Save and compare workouts over time. Categorize sessions and add labels for detailed analysis.
-            </p>
-          </div>
-
-          {/* Actions */}
-          <div className="mb-6 flex flex-wrap gap-3">
-            <Button onClick={() => setView("add-workout")} className="gap-2">
-              <Plus className="h-4 w-4" />
-              Add workout
-            </Button>
-            <Link href="/bislett">
-              <Button variant="outline" className="gap-2 bg-transparent">
-                <Calculator className="h-4 w-4" />
-                Bislett-calculator
-              </Button>
-            </Link>
-          </div>
+          {/* Intro */}
+          {savedActivities.length === 0 && !isLoadingSaved && (
+            <div className="mb-8">
+              <h2 className="mb-2 text-lg font-semibold text-foreground text-balance">
+                Compare the same workouts — not random ones.
+              </h2>
+              <div className="text-sm text-muted-foreground space-y-2">
+                <p>
+                  Strava is great for logging, but poor at measuring progress in repeated workouts. Here, you define known workouts — specific interval sessions or test runs you repeat over time.
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-muted-foreground/80">
+                  <li>Automatically recognizes these workouts</li>
+                  <li>Groups identical sessions together</li>
+                  <li>Shows performance trends over time with simple, clear charts</li>
+                </ul>
+              </div>
+            </div>
+          )}
 
           {/* Categories with saved activities */}
           {isLoadingSaved ? (
@@ -498,7 +462,13 @@ export function WorkoutsDashboard() {
             </div>
           ) : Object.keys(activitiesByCategory).length > 0 ? (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-foreground">Your workouts</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-foreground">Your workouts</h2>
+                <Button variant="outline" size="sm" onClick={() => setView("add-workout")} className="gap-1.5 bg-transparent">
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </Button>
+              </div>
               <div className="space-y-3">
                 {Object.entries(activitiesByCategory).map(([category, categoryActivities]) => (
                   <div 
@@ -573,12 +543,7 @@ export function WorkoutsDashboard() {
           Back
         </button>
 
-        <div className="mb-6">
-          <h1 className="mb-2 text-2xl font-bold tracking-tight text-foreground">Add new workout</h1>
-          <p className="text-sm text-muted-foreground">
-            Fetch workouts from Strava or add manually with activity ID
-          </p>
-        </div>
+
 
         {!isConnected && !isTestMode ? (
           <div className="rounded-2xl border border-border bg-card p-6">
@@ -726,6 +691,39 @@ export function WorkoutsDashboard() {
                             </div>
                           ) : (
                             <>
+                              {/* Bislett Indoor toggle */}
+                              <div className="mb-4">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={bislettEnabled[activity.id] || false}
+                                    onChange={(e) => setBislettEnabled((prev) => ({ ...prev, [activity.id]: e.target.checked }))}
+                                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                                  />
+                                  <span className="text-sm font-medium text-foreground">Bislett Indoor Lap</span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault()
+                                      setShowBislettInfo(showBislettInfo === activity.id ? null : activity.id)
+                                    }}
+                                    className="text-muted-foreground hover:text-foreground"
+                                  >
+                                    <Info className="h-3.5 w-3.5" />
+                                  </button>
+                                </label>
+                                {showBislettInfo === activity.id && (
+                                  <div className="mt-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                                    <p className="font-medium text-foreground/80 mb-1">How Bislett laps are calculated</p>
+                                    <p>
+                                      {'Each lap on the Bislett indoor track is '}
+                                      <span className="font-semibold text-foreground">{CONFIG.ROUND_DISTANCE}m</span>
+                                      {'. When enabled, pace and distance are recalculated based on the track distance instead of GPS data. If you forgot to press lap, the number of rounds is estimated from your lap time.'}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+
                               {!saved && !saving && (
                                 <Button onClick={() => startSaving(activity.id)} className="mb-4 gap-2">
                                   <Save className="h-4 w-4" />
@@ -771,7 +769,7 @@ export function WorkoutsDashboard() {
                                                     className={`h-7 w-16 text-center font-mono text-sm ${!isValid && inputValue ? "border-destructive" : ""}`}
                                                     placeholder="4:30"
                                                   />
-                                                  <span className="text-xs text-muted-foreground">/km</span>
+                                                  <span className="text-xs text-muted-foreground">{"/km"}</span>
                                                 </div>
                                               </div>
                                             )
@@ -938,7 +936,7 @@ export function WorkoutsDashboard() {
                               ) : (
                                 <div className="space-y-2">
                                   <h4 className="text-sm font-medium text-muted-foreground">Intervals</h4>
-                                  <ActivityLaps laps={laps} stream={stream} />
+                                  <ActivityLaps laps={laps} stream={stream} useRawData={!bislettEnabled[activity.id]} />
                                 </div>
                               )}
                             </>
@@ -953,9 +951,9 @@ export function WorkoutsDashboard() {
             )}
           </div>
         )}
+        </div>
       </div>
-    </div>
-  )
+    )
 }
 
 // Sub-components
@@ -1077,7 +1075,7 @@ function SavedActivityCard({
                 {saved.distance_total && saved.moving_time && (
                   <div className="text-right">
                     <div className="font-mono text-sm font-semibold">
-                      {formatPace(saved.moving_time / (saved.distance_total / 1000))} /km
+                      {formatPace(saved.moving_time / (saved.distance_total / 1000))}{" /km"}
                     </div>
                   </div>
                 )}
@@ -1106,7 +1104,7 @@ function SavedActivityCard({
   )
 }
 
-function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stream?: HeartRateStream }) {
+function ActivityLaps({ laps, stream, useRawData = true }: { laps: (AnalyzedLap | LapGroup)[]; stream?: HeartRateStream; useRawData?: boolean }) {
   const { minHR, maxHR } = getHRRange(stream?.heartrate || laps)
   let lapCounter = 0
 
@@ -1114,12 +1112,12 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
   if (!laps || laps.length === 0) {
     return (
       <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
-        Ingen laps data tilgjengelig for denne aktiviteten
+        No laps data available for this activity
       </div>
     )
   }
 
-  // Flatten lap groups - we don't show group summaries in add-workout view (that's Bislett-specific)
+  // Flatten lap groups
   const flatLaps: AnalyzedLap[] = []
   for (const item of laps) {
     if (isLapGroup(item)) {
@@ -1132,14 +1130,14 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
   if (flatLaps.length === 0) {
     return (
       <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
-        Ingen laps data tilgjengelig for denne aktiviteten
+        No laps data available for this activity
       </div>
     )
   }
 
   return (
     <div className="space-y-2">
-      {flatLaps.map((lap, index) => {
+      {flatLaps.map((lap) => {
         const isWorkLap = !lap.isPause && !lap.isWarmup && !lap.isCooldown
         if (isWorkLap) lapCounter++
 
@@ -1155,7 +1153,7 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
             formatTime={formatTime}
             formatDistance={formatDistance}
             formatPace={formatPace}
-            useRawData={true}
+            useRawData={useRawData}
           />
         )
       })}
