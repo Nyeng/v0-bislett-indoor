@@ -21,6 +21,7 @@ import {
 import { analyzeLaps, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard } from "@/components/lap-card"
+import { REVEAL_MOCK_EVENT } from "@/components/app-header"
 import { useStravaAuth } from "@/hooks/use-strava-auth"
 import {
   type StravaActivity,
@@ -88,6 +89,7 @@ export function WorkoutsDashboard() {
   const [specificError, setSpecificError] = useState<string | null>(null)
   const [bislettEnabled, setBislettEnabled] = useState<Record<number, boolean>>({})
   const [showBislettInfo, setShowBislettInfo] = useState<number | null>(null)
+  const [showMockButton, setShowMockButton] = useState(false)
 
   // Session saving state
   const [savingActivity, setSavingActivity] = useState<number | null>(null)
@@ -135,6 +137,13 @@ export function WorkoutsDashboard() {
   useEffect(() => {
     fetchSavedActivities()
   }, [fetchSavedActivities])
+
+  // Reveal "Test with sample data" only after 3 clicks on header
+  useEffect(() => {
+    const handler = () => setShowMockButton(true)
+    window.addEventListener(REVEAL_MOCK_EVENT, handler)
+    return () => window.removeEventListener(REVEAL_MOCK_EVENT, handler)
+  }, [])
 
   const fetchActivities = useCallback(async (forceRefresh = false) => {
     if (!forceRefresh) {
@@ -576,12 +585,14 @@ export function WorkoutsDashboard() {
                   </>
                 )}
               </Button>
-              <button
-                onClick={loadMockData}
-                className="text-xs text-muted-foreground underline hover:text-foreground"
-              >
-                Test with sample data
-              </button>
+              {showMockButton && (
+                <button
+                  onClick={loadMockData}
+                  className="text-xs text-muted-foreground underline hover:text-foreground"
+                >
+                  Test with sample data
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -746,10 +757,15 @@ export function WorkoutsDashboard() {
                                           const workLaps = rawLaps.filter(
                                             (lap) => !lap.isWarmup && !lap.isPause && !lap.isCooldown
                                           )
+                                          const useBislett = bislettEnabled[activity.id]
                                           return workLaps.map((lap, idx) => {
-                                            const rawDistance = lap.original?.original_distance || lap.original?.distance || 0
                                             const rawTime = lap.original?.moving_time || 0
-                                            const rawPace = rawDistance > 0 ? rawTime / (rawDistance / 1000) : 0
+                                            const gpsDistance = lap.original?.original_distance || lap.original?.distance || 0
+                                            const bislettDistance = lap.bislett_distance || 0
+                                            const distance = useBislett ? bislettDistance : gpsDistance
+                                            const rawPace = useBislett
+                                              ? (lap.pacePerKm || (distance > 0 ? rawTime / (distance / 1000) : 0))
+                                              : (gpsDistance > 0 ? rawTime / (gpsDistance / 1000) : 0)
                                             const overridePace = lapOverrides[idx]
                                             const displayPace = overridePace ?? rawPace
                                             
@@ -760,7 +776,8 @@ export function WorkoutsDashboard() {
                                               <div key={lap.original?.id || idx} className="flex items-center gap-3 rounded bg-background/50 p-2">
                                                 <span className="w-6 text-sm font-medium text-muted-foreground">#{idx + 1}</span>
                                                 <span className="text-xs text-muted-foreground flex-1">
-                                                  {formatTime(rawTime)} · {formatDistance(rawDistance)} km
+                                                  {formatTime(rawTime)} · {formatDistance(distance)} km
+                                                  {useBislett && lap.estimatedRounds ? ` (${lap.estimatedRounds} r)` : ""}
                                                 </span>
                                                 <div className="flex items-center gap-1">
                                                   <Input
