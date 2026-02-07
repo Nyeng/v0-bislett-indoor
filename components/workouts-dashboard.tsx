@@ -454,23 +454,24 @@ export function WorkoutsDashboard() {
     return (
       <div className="min-h-screen bg-background p-4 pt-6 md:p-8 md:pt-8">
         <div className="mx-auto max-w-2xl lg:max-w-4xl">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="mb-2 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-             That Workout
-            </h1>
-            <p className="text-muted-foreground">
-              Save and compare workouts over time. Categorize sessions and add labels for detailed analysis.
-            </p>
-          </div>
-
-          {/* Actions */}
-          <div className="mb-6 flex flex-wrap gap-3">
-            <Button onClick={() => setView("add-workout")} className="gap-2">
-              <Plus className="h-4 w-4" />
-              Add workout
-            </Button>
-          </div>
+          {/* Intro */}
+          {savedActivities.length === 0 && !isLoadingSaved && (
+            <div className="mb-8">
+              <h2 className="mb-2 text-lg font-semibold text-foreground text-balance">
+                Compare the same workouts — not random ones.
+              </h2>
+              <div className="text-sm text-muted-foreground space-y-2">
+                <p>
+                  Strava is great for logging, but poor at measuring progress in repeated workouts. Here, you define known workouts — specific interval sessions or test runs you repeat over time.
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-muted-foreground/80">
+                  <li>Automatically recognizes these workouts</li>
+                  <li>Groups identical sessions together</li>
+                  <li>Shows performance trends over time with simple, clear charts</li>
+                </ul>
+              </div>
+            </div>
+          )}
 
           {/* Categories with saved activities */}
           {isLoadingSaved ? (
@@ -479,7 +480,13 @@ export function WorkoutsDashboard() {
             </div>
           ) : Object.keys(activitiesByCategory).length > 0 ? (
             <div className="space-y-4">
-              <h2 className="text-lg font-semibold text-foreground">Your workouts</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-foreground">Your workouts</h2>
+                <Button variant="outline" size="sm" onClick={() => setView("add-workout")} className="gap-1.5 bg-transparent">
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </Button>
+              </div>
               <div className="space-y-3">
                 {Object.entries(activitiesByCategory).map(([category, categoryActivities]) => (
                   <div 
