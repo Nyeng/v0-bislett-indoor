@@ -554,12 +554,7 @@ export function WorkoutsDashboard() {
           Back
         </button>
 
-        <div className="mb-6">
-          <h1 className="mb-2 text-2xl font-bold tracking-tight text-foreground">Add new workout</h1>
-          <p className="text-sm text-muted-foreground">
-            Fetch workouts from Strava or add manually with activity ID
-          </p>
-        </div>
+
 
         {!isConnected && !isTestMode ? (
           <div className="rounded-2xl border border-border bg-card p-6">

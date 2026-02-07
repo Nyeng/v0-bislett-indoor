@@ -2,7 +2,7 @@
 
 import { useStravaAuth } from "@/hooks/use-strava-auth"
 import { Button } from "@/components/ui/button"
-import { LogOut, Loader2 } from "lucide-react"
+import { LogOut, Loader2, Activity } from "lucide-react"
 import { useState, useEffect } from "react"
 
 function StravaLogo({ className }: { className?: string }) {
@@ -41,9 +41,9 @@ export function AppHeader() {
         {/* Logo/Brand */}
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10">
-            <span className="text-sm font-bold text-primary">B</span>
+            <Activity className="h-4 w-4 text-primary" />
           </div>
-          <span className="hidden text-sm font-semibold sm:inline-block">Bislett Indoor</span>
+          <span className="text-sm font-semibold">That Workout</span>
         </div>
 
         {/* Auth Status */}
