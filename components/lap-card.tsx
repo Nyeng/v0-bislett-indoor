@@ -160,7 +160,12 @@ export function LapCard({
               {lap.note && <span className={`text-xs ${noteClass}`}>{lap.note}</span>}
             </div>
             <div className="text-xs text-muted-foreground">
-              {formatDistance(useRawData ? rawDistance : (lap.original.original_distance || lap.original.distance))} km
+              {formatDistance(useRawData ? rawDistance : (lap.bislett_distance || lap.original.original_distance || lap.original.distance))} km
+              {!useRawData && isWorkLap && lap.estimatedRounds > 0 && (
+                <span className="ml-1 text-primary/70">
+                  ({lap.estimatedRounds} {lap.estimatedRounds === 1 ? "round" : "rounds"})
+                </span>
+              )}
             </div>
           </div>
         </div>

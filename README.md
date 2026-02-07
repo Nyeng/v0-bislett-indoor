@@ -27,7 +27,7 @@ The app automatically analyzes Strava lap data to identify:
 - **Cooldown**: Final slow lap
 
 **Example**: A 5×6 minute interval workout structure:
-```
+\`\`\`
 10:59 warmup
 06:00 interval
 01:30 pause
@@ -40,7 +40,7 @@ The app automatically analyzes Strava lap data to identify:
 06:00 interval
 01:30 pause
 02:32 cooldown
-```
+\`\`\`
 
 See `__tests__/5x6-workout.e2e.test.ts` for a complete example.
 
@@ -139,44 +139,44 @@ E2E tests demonstrate real workout structures and validate the analyzer's behavi
 ### Installation
 
 1. **Clone and install dependencies**:
-   ```bash
+   \`\`\`bash
    npm install
-   ```
+   \`\`\`
 
 2. **Set up PostgreSQL**:
-   ```bash
+   \`\`\`bash
    # Start PostgreSQL (macOS with Homebrew)
    brew services start postgresql@14
    
    # Create database
    createdb bislett_indoor
-   ```
+   \`\`\`
 
 3. **Configure environment**:
    Create `.env.local`:
-   ```env
+   \`\`\`env
    DATABASE_URL="postgresql://username@localhost:5432/bislett_indoor?sslmode=disable"
    STRAVA_CLIENT_ID=your_client_id
    STRAVA_CLIENT_SECRET=your_client_secret
-   ```
+   \`\`\`
 
 4. **Run database migrations**:
-   ```bash
+   \`\`\`bash
    psql -d bislett_indoor -f scripts/001-create-strava-tokens.sql
    psql -d bislett_indoor -f scripts/002-fix-strava-tokens-column.sql
    psql -d bislett_indoor -f scripts/003-create-saved-activities.sql
    psql -d bislett_indoor -f scripts/004-add-description-fields.sql
-   ```
+   \`\`\`
 
 5. **Start development server**:
-   ```bash
+   \`\`\`bash
    npm run dev
-   ```
+   \`\`\`
 
 6. **Run tests**:
-   ```bash
+   \`\`\`bash
    npm test
-   ```
+   \`\`\`
 
 ## Using Mock Data
 
@@ -192,9 +192,9 @@ Navigate to `http://localhost:3000/mock` to see all test workouts from `__tests_
    - Export streams: `GET /api/v3/activities/{id}/streams?keys=heartrate,time`
 
 2. **Create test data folder**:
-   ```bash
+   \`\`\`bash
    mkdir __tests__/testdata/your-workout-name
-   ```
+   \`\`\`
 
 3. **Add JSON files**:
    - `laps.json`: Array of lap objects from Strava API
@@ -205,12 +205,12 @@ Navigate to `http://localhost:3000/mock` to see all test workouts from `__tests_
 
 5. **Map activity to folder**:
    - Update `lib/mock-data-helper.ts`:
-   ```typescript
+   \`\`\`typescript
    const explicitMappings: Record<number, string> = {
      17004727464: "6x6",
      YOUR_ACTIVITY_ID: "your-workout-name",
    }
-   ```
+   \`\`\`
 
 6. **Create E2E test** (optional):
    - Add test in `__tests__/` to validate workout structure
@@ -248,7 +248,7 @@ Navigate to `http://localhost:3000/mock` to see all test workouts from `__tests_
 
 ### Running Tests
 
-```bash
+\`\`\`bash
 # Run all tests
 npm test
 
@@ -257,11 +257,11 @@ npx vitest run __tests__/5x6-workout.e2e.test.ts
 
 # Watch mode
 npm test -- --watch
-```
+\`\`\`
 
 ### Code Structure
 
-```
+\`\`\`
 ├── app/                    # Next.js app router
 │   ├── api/               # API routes
 │   │   ├── mock/          # Mock data endpoints
@@ -283,13 +283,13 @@ npm test -- --watch
 │   ├── 5x6-workout.e2e.test.ts
 │   └── test-helpers.ts
 └── scripts/                # SQL migration scripts
-```
+\`\`\`
 
 ## Example: Understanding a Workout
 
 The E2E test in `__tests__/5x6-workout.e2e.test.ts` demonstrates how the analyzer processes a real workout:
 
-```typescript
+\`\`\`typescript
 // Load real workout data from Strava
 const laps = loadLapsFromTestData("6x6/laps.json")
 const analyzed = analyzeLaps(laps)
@@ -299,7 +299,7 @@ const analyzed = analyzeLaps(laps)
 // - 5 work intervals: 6:00 each
 // - 5 pauses: 1:30 each (between intervals)
 // - Cooldown: 2:32 (final slow lap)
-```
+\`\`\`
 
 This test validates that the analyzer correctly:
 1. Detects the warmup phase

@@ -8,8 +8,8 @@ const _inter = Inter({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Bislett-kalkulator",
-  description: "Beregn pace og fart for innendørs løping på Bislett",
+  title: "That Workout",
+  description: "Save and compare workouts over time",
   generator: "v0.app",
   icons: {
     icon: [

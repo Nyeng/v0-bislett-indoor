@@ -48,6 +48,7 @@
     "@vitest/browser-webdriverio": "latest",
     "@vitest/ui": "latest",
     "autoprefixer": "^10.4.20",
+    "canvas": "latest",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "1.0.4",
@@ -59,6 +60,7 @@
     "lucide-react": "^0.454.0",
     "next": "16.0.10",
     "next-themes": "^0.4.6",
+    "playwright": "latest",
     "postgres": "^3.4.8",
     "react": "19.2.0",
     "react-day-picker": "9.8.0",
@@ -71,6 +73,7 @@
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^1.1.2",
     "vitest": "4.0.17",
+    "webdriverio": "latest",
     "zod": "3.25.76"
   },
   "devDependencies": {

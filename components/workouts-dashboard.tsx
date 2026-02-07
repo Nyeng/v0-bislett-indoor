@@ -10,15 +10,15 @@ import {
   ChevronDown,
   Plus,
   Save,
-  Calculator,
   Tag,
   X,
   Check,
   Activity,
   Trash2,
   ArrowLeft,
+  Info,
 } from "lucide-react"
-import { analyzeLaps, type StravaLap, type AnalyzedLap } from "@/lib/bislett-laps-analyzer"
+import { analyzeLaps, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard } from "@/components/lap-card"
 import { useStravaAuth } from "@/hooks/use-strava-auth"
@@ -41,20 +41,7 @@ import {
   parseActivityId,
   clearActivitiesCache,
 } from "@/lib/strava-utils"
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import Link from "next/link"
+
 
 // Types for saved activities from DB
 type SavedActivityDB = {
@@ -99,7 +86,8 @@ export function WorkoutsDashboard() {
   const [specificActivityId, setSpecificActivityId] = useState("")
   const [isLoadingSpecific, setIsLoadingSpecific] = useState(false)
   const [specificError, setSpecificError] = useState<string | null>(null)
-  const [expandedBislett, setExpandedBislett] = useState<number | null>(null)
+  const [bislettEnabled, setBislettEnabled] = useState<Record<number, boolean>>({})
+  const [showBislettInfo, setShowBislettInfo] = useState<number | null>(null)
 
   // Session saving state
   const [savingActivity, setSavingActivity] = useState<number | null>(null)
@@ -107,7 +95,6 @@ export function WorkoutsDashboard() {
   const [selectedCategory, setSelectedCategory] = useState<string>("")
   const [selectedLabels, setSelectedLabels] = useState<string[]>([])
   const [newLabel, setNewLabel] = useState("")
-  const [categoryOpen, setCategoryOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [lapOverrides, setLapOverrides] = useState<Record<number, number>>({})
   const [paceInputs, setPaceInputs] = useState<Record<number, string>>({})
@@ -483,12 +470,6 @@ export function WorkoutsDashboard() {
               <Plus className="h-4 w-4" />
               Add workout
             </Button>
-            <Link href="/bislett">
-              <Button variant="outline" className="gap-2 bg-transparent">
-                <Calculator className="h-4 w-4" />
-                Bislett-calculator
-              </Button>
-            </Link>
           </div>
 
           {/* Categories with saved activities */}
@@ -726,6 +707,39 @@ export function WorkoutsDashboard() {
                             </div>
                           ) : (
                             <>
+                              {/* Bislett Indoor toggle */}
+                              <div className="mb-4">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={bislettEnabled[activity.id] || false}
+                                    onChange={(e) => setBislettEnabled((prev) => ({ ...prev, [activity.id]: e.target.checked }))}
+                                    className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                                  />
+                                  <span className="text-sm font-medium text-foreground">Bislett Indoor Lap</span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.preventDefault()
+                                      setShowBislettInfo(showBislettInfo === activity.id ? null : activity.id)
+                                    }}
+                                    className="text-muted-foreground hover:text-foreground"
+                                  >
+                                    <Info className="h-3.5 w-3.5" />
+                                  </button>
+                                </label>
+                                {showBislettInfo === activity.id && (
+                                  <div className="mt-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                                    <p className="font-medium text-foreground/80 mb-1">How Bislett laps are calculated</p>
+                                    <p>
+                                      {'Each lap on the Bislett indoor track is '}
+                                      <span className="font-semibold text-foreground">{CONFIG.ROUND_DISTANCE}m</span>
+                                      {'. When enabled, pace and distance are recalculated based on the track distance instead of GPS data. If you forgot to press lap, the number of rounds is estimated from your lap time.'}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+
                               {!saved && !saving && (
                                 <Button onClick={() => startSaving(activity.id)} className="mb-4 gap-2">
                                   <Save className="h-4 w-4" />
@@ -938,7 +952,7 @@ export function WorkoutsDashboard() {
                               ) : (
                                 <div className="space-y-2">
                                   <h4 className="text-sm font-medium text-muted-foreground">Intervals</h4>
-                                  <ActivityLaps laps={laps} stream={stream} />
+                                  <ActivityLaps laps={laps} stream={stream} useRawData={!bislettEnabled[activity.id]} />
                                 </div>
                               )}
                             </>
@@ -950,8 +964,7 @@ export function WorkoutsDashboard() {
                 })}
 
               </div>
-            )}
-          </div>
+            </div>
         )}
       </div>
     </div>
@@ -1106,7 +1119,7 @@ function SavedActivityCard({
   )
 }
 
-function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stream?: HeartRateStream }) {
+function ActivityLaps({ laps, stream, useRawData = true }: { laps: (AnalyzedLap | LapGroup)[]; stream?: HeartRateStream; useRawData?: boolean }) {
   const { minHR, maxHR } = getHRRange(stream?.heartrate || laps)
   let lapCounter = 0
 
@@ -1114,12 +1127,12 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
   if (!laps || laps.length === 0) {
     return (
       <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
-        Ingen laps data tilgjengelig for denne aktiviteten
+        No laps data available for this activity
       </div>
     )
   }
 
-  // Flatten lap groups - we don't show group summaries in add-workout view (that's Bislett-specific)
+  // Flatten lap groups
   const flatLaps: AnalyzedLap[] = []
   for (const item of laps) {
     if (isLapGroup(item)) {
@@ -1132,7 +1145,7 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
   if (flatLaps.length === 0) {
     return (
       <div className="rounded-lg bg-muted/50 p-4 text-center text-sm text-muted-foreground">
-        Ingen laps data tilgjengelig for denne aktiviteten
+        No laps data available for this activity
       </div>
     )
   }
@@ -1155,7 +1168,7 @@ function ActivityLaps({ laps, stream }: { laps: (AnalyzedLap | LapGroup)[]; stre
             formatTime={formatTime}
             formatDistance={formatDistance}
             formatPace={formatPace}
-            useRawData={true}
+            useRawData={useRawData}
           />
         )
       })}
