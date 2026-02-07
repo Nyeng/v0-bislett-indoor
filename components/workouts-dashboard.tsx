@@ -325,24 +325,6 @@ export function WorkoutsDashboard() {
     }
   }
 
-  const handlePaceOverride = (lapIndex: number, value: string) => {
-    // Allow typing freely, just update the input state
-    setPaceInputs((prev) => ({ ...prev, [lapIndex]: value }))
-    
-    // Try to parse and validate
-    const parts = value.split(":")
-    if (parts.length === 2) {
-      const mins = Number.parseInt(parts[0], 10)
-      const secs = Number.parseInt(parts[1], 10)
-      if (!Number.isNaN(mins) && !Number.isNaN(secs) && secs >= 0 && secs < 60) {
-        const totalSeconds = mins * 60 + secs
-        // Validate reasonable pace (2:00 - 10:00 per km)
-        if (totalSeconds >= 120 && totalSeconds <= 600) {
-          setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
-        }
-      }
-    }
-  }
 
   const formatPaceInput = (seconds: number): string => {
     const mins = Math.floor(seconds / 60)
@@ -787,7 +769,7 @@ export function WorkoutsDashboard() {
                                                     className={`h-7 w-16 text-center font-mono text-sm ${!isValid && inputValue ? "border-destructive" : ""}`}
                                                     placeholder="4:30"
                                                   />
-                                                  <span className="text-xs text-muted-foreground">/km</span>
+                                                  <span className="text-xs text-muted-foreground">{"/km"}</span>
                                                 </div>
                                               </div>
                                             )
@@ -966,11 +948,12 @@ export function WorkoutsDashboard() {
                 })}
 
               </div>
-            </div>
+            )}
+          </div>
         )}
+        </div>
       </div>
-    </div>
-  )
+    )
 }
 
 // Sub-components
@@ -1092,7 +1075,7 @@ function SavedActivityCard({
                 {saved.distance_total && saved.moving_time && (
                   <div className="text-right">
                     <div className="font-mono text-sm font-semibold">
-                      {formatPace(saved.moving_time / (saved.distance_total / 1000))} /km
+                      {formatPace(saved.moving_time / (saved.distance_total / 1000))}{" /km"}
                     </div>
                   </div>
                 )}
@@ -1154,7 +1137,7 @@ function ActivityLaps({ laps, stream, useRawData = true }: { laps: (AnalyzedLap 
 
   return (
     <div className="space-y-2">
-      {flatLaps.map((lap, index) => {
+      {flatLaps.map((lap) => {
         const isWorkLap = !lap.isPause && !lap.isWarmup && !lap.isCooldown
         if (isWorkLap) lapCounter++
 
