@@ -239,14 +239,14 @@ describe("createTestLap helper", () => {
 })
 
 describe("edge cases", () => {
-  it("should handle session with only warmup", () => {
+  it("should not label warmup when session has only one lap (need at least 3 for warmup/cooldown)", () => {
     const warmupOnly = [createTestLap({ 
       moving_time: 600, 
       average_speed: 2.5,
       lap_index: 1 
     })]
     const analyzed = analyzeLaps(warmupOnly)
-    expect(analyzed[0].isWarmup).toBe(true)
+    expect(analyzed[0].isWarmup).toBe(false)
   })
 
   it("should handle session without warmup", () => {

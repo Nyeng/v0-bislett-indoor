@@ -776,6 +776,7 @@ export function WorkoutsDashboard() {
                     <XAxis dataKey="lap" tick={{ fontSize: 12 }} />
                     <YAxis
                       domain={yDomain}
+                      reversed={selectedMetricId === "pace"}
                       tick={{ fontSize: 12 }}
                       tickFormatter={(v) =>
                         selectedMetricId === "pace" ? (typeof v === "number" ? formatPace(v) : String(v)) : String(v)
@@ -1324,9 +1325,6 @@ function SavedActivityCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-semibold text-foreground truncate">{saved.name}</span>
-            <span className="shrink-0 rounded bg-primary/20 px-2 py-0.5 text-xs font-medium text-primary">
-              {saved.category}
-            </span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span className="flex items-center gap-1">

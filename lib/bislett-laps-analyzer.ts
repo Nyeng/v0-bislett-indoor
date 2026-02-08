@@ -248,7 +248,7 @@ export function estimateRounds(lap: StravaLap, baseRoundTime: number): RoundEsti
 
 export function getWorkLapsForBaseline(laps: StravaLap[], workoutContext?: { avgWorkSpeed: number }): StravaLap[] {
   const firstLap = laps[0]
-  const hasWarmup = firstLap && firstLap.moving_time > WARMUP_THRESHOLD
+  const hasWarmup = laps.length >= 3 && firstLap && firstLap.moving_time > WARMUP_THRESHOLD
   const ctx = workoutContext || calculateWorkoutContext(laps)
 
   return laps
@@ -312,9 +312,11 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
   const workLapsForBaseline = getWorkLapsForBaseline(laps, workoutContext)
   const baseRoundTime = findBaselineRoundTime(workLapsForBaseline)
 
+  const canHaveWarmupOrCooldown = laps.length >= 3
+
   return laps.map((lap, index) => {
-    // Check for warmup (first lap > 6 min)
-    if (isWarmupLap(lap, index)) {
+    // Check for warmup (first lap > 6 min) — only when we have at least 3 laps
+    if (canHaveWarmupOrCooldown && isWarmupLap(lap, index)) {
       const { pacePerKm, speedKmh } = calculateGpsPaceAndSpeed(lap)
       return createAnalyzedLap(lap, {
         isWarmup: true,
@@ -332,8 +334,8 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
       })
     }
 
-    // Check for cooldown (last lap, moderately slow, or last lap in interval session)
-    if (isCooldownLap(lap, index, laps.length, laps)) {
+    // Check for cooldown (last lap, moderately slow, or last lap in interval session) — only when we have at least 3 laps
+    if (canHaveWarmupOrCooldown && isCooldownLap(lap, index, laps.length, laps)) {
       const { pacePerKm, speedKmh } = calculateGpsPaceAndSpeed(lap)
       return createAnalyzedLap(lap, {
         isCooldown: true,
