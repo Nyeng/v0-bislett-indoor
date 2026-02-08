@@ -3,8 +3,8 @@ import { readFileSync } from "fs"
 import { join } from "path"
 
 /**
- * Mock endpoint for Strava activities
- * Returns activities from testdata/activities.json
+ * MOCK: Strava activities from file (used when NEXT_PUBLIC_USE_LOCAL_STRAVA_MOCK=true).
+ * Returns activities from __tests__/testdata/activities.json for local testing with own data.
  */
 export async function GET() {
   try {

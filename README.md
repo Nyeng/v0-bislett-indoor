@@ -76,6 +76,17 @@ Test the application with real workout data without Strava API:
 - **Test data structure**: Store workouts in `__tests__/testdata/` folders
 - **Easy porting**: Export workouts from Strava and add to test data
 
+**Local Strava mock (own profile data + local PostgreSQL):**
+
+- Set `NEXT_PUBLIC_USE_LOCAL_STRAVA_MOCK=true` in `.env.local` to use file-based Strava data instead of the live API.
+- When enabled, activities/laps/streams are loaded from `__tests__/testdata/` (e.g. `bislett-5k/` with your own `laps.json`, `streams.json`).
+- The UI shows a **"Local mock (file data)"** badge when this is active. Code that uses mock is clearly marked with `USE_LOCAL_STRAVA_MOCK` and "MOCK" comments in API routes.
+
+**Bypass login for local development:**
+
+- Set `LOCAL_DEV_ATHLETE_ID=<your_strava_athlete_id>` in `.env.local` (e.g. `9888040` from your profile data). No Strava OAuth is required; the app treats you as logged in with that athlete ID for saved-activities and session.
+- The UI shows a **"Local dev (no login)"** badge when this is active. Use together with `NEXT_PUBLIC_USE_LOCAL_STRAVA_MOCK=true` for full local testing: file-based activities + save to local PostgreSQL without connecting Strava.
+
 ## Architecture
 
 ### Core Components

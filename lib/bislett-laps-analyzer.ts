@@ -329,10 +329,10 @@ export function analyzeLaps(laps: StravaLap[]): AnalyzedLap[] {
     if (estimatedRounds > 1) {
       note =
         confidence === "low"
-          ? `~${estimatedRounds} runder (usikkert)`
+          ? `~${estimatedRounds} laps (uncertain)`
           : confidence === "medium"
-            ? `~${estimatedRounds} runder (estimert)`
-            : `${estimatedRounds} runder`
+            ? `~${estimatedRounds} laps (estimated)`
+            : `${estimatedRounds} laps`
     }
 
     return createAnalyzedLap(lap, {

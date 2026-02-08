@@ -8,6 +8,8 @@ type UseStravaAuthReturn = {
   isLoading: boolean
   error: string | null
   stravaAuthUrl: string | null
+  /** True when LOCAL_DEV_ATHLETE_ID is set (bypass login, hardcoded athlete for local dev) */
+  isLocalDev: boolean
   connect: () => void
   disconnect: () => void
 }
@@ -17,6 +19,7 @@ export function useStravaAuth(onConnected?: () => void): UseStravaAuthReturn {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [stravaAuthUrl, setStravaAuthUrl] = useState<string | null>(null)
+  const [isLocalDev, setIsLocalDev] = useState(false)
 
   // Check session on mount
   useEffect(() => {
@@ -25,11 +28,13 @@ export function useStravaAuth(onConnected?: () => void): UseStravaAuthReturn {
         const response = await fetch("/api/strava/session")
         const data = await response.json()
         setIsConnected(data.connected)
+        setIsLocalDev(data.local_dev === true)
         if (data.connected) {
           onConnected?.()
         }
       } catch {
         setIsConnected(false)
+        setIsLocalDev(false)
       } finally {
         setIsLoading(false)
       }
@@ -126,6 +131,7 @@ export function useStravaAuth(onConnected?: () => void): UseStravaAuthReturn {
     isLoading,
     error,
     stravaAuthUrl,
+    isLocalDev,
     connect,
     disconnect,
   }

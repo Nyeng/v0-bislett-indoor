@@ -42,6 +42,13 @@ import {
   parseActivityId,
   clearActivitiesCache,
 } from "@/lib/strava-utils"
+import {
+  USE_LOCAL_STRAVA_MOCK,
+  activitiesUrl,
+  activityLapsUrl,
+  activityStreamsUrl,
+  activityByIdUrl,
+} from "@/lib/use-local-strava-mock"
 
 
 // Types for saved activities from DB
@@ -101,6 +108,8 @@ export function WorkoutsDashboard() {
   const [lapOverrides, setLapOverrides] = useState<Record<number, number>>({})
   const [paceInputs, setPaceInputs] = useState<Record<number, string>>({})
   const [privateNote, setPrivateNote] = useState("")
+  /** Laps with overrides applied, captured when user clicks "Next" so we always POST what they edited (fixes override not posted for Bislett indoor run) */
+  const [lapsToSave, setLapsToSave] = useState<AnalyzedLap[] | null>(null)
   
   // Saved view state
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
@@ -146,7 +155,8 @@ export function WorkoutsDashboard() {
   }, [])
 
   const fetchActivities = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh) {
+    // When using local Strava mock, skip cache so testdata changes are reflected
+    if (!forceRefresh && !USE_LOCAL_STRAVA_MOCK) {
       const cached = loadActivitiesFromCache()
       if (cached) {
         setActivities(cached as StravaActivity[])
@@ -157,7 +167,7 @@ export function WorkoutsDashboard() {
     setIsLoadingActivities(true)
     setActivitiesError(null)
     try {
-      const response = await fetch("/api/strava/activities")
+      const response = await fetch(activitiesUrl())
       const data = await response.json()
 
       if (!response.ok) {
@@ -173,7 +183,7 @@ export function WorkoutsDashboard() {
       setActivities(runs)
       saveActivitiesToCache(runs)
     } catch (err) {
-      setActivitiesError(err instanceof Error ? err.message : "Noe gikk galt")
+      setActivitiesError(err instanceof Error ? err.message : "Something went wrong")
     } finally {
       setIsLoadingActivities(false)
     }
@@ -184,6 +194,7 @@ export function WorkoutsDashboard() {
     isLoading: isAuthLoading,
     error: authError,
     stravaAuthUrl,
+    isLocalDev,
     connect,
     disconnect: authDisconnect,
   } = useStravaAuth(fetchActivities)
@@ -214,8 +225,8 @@ export function WorkoutsDashboard() {
     setLoadingLaps(activityId)
     try {
       const [lapsResponse, streamsResponse] = await Promise.all([
-        fetch(`/api/strava/activities/${activityId}/laps`),
-        fetch(`/api/strava/activities/${activityId}/streams`),
+        fetch(activityLapsUrl(activityId)),
+        fetch(activityStreamsUrl(activityId)),
       ])
 
       if (!lapsResponse.ok) {
@@ -282,7 +293,7 @@ export function WorkoutsDashboard() {
     setSpecificError(null)
 
     try {
-      const response = await fetch(`/api/strava/activity/${numericId}`)
+      const response = await fetch(activityByIdUrl(numericId))
       const data = await response.json()
 
       if (!response.ok) throw new Error(data.error || "Could not fetch activity")
@@ -304,6 +315,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setLapsToSave(null)
     setPrivateNote("")
   }
 
@@ -313,6 +325,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setLapsToSave(null)
   }
 
   const handlePaceInputChange = (lapIndex: number, value: string) => {
@@ -351,17 +364,12 @@ export function WorkoutsDashboard() {
     return total >= 120 && total <= 600
   }
 
-  const handleSaveActivity = async (activity: StravaActivity) => {
-    if (!selectedCategory.trim()) return
-
-    setIsSaving(true)
-    try {
-      const laps = rawActivityLaps[activity.id] || []
-      const stream = activityStreams[activity.id]
-
-      // Apply pace overrides to work laps
+  /** Build laps with pace overrides applied (used when capturing on "Next" and when saving) */
+  const buildLapsWithOverrides = useCallback(
+    (activityId: number): AnalyzedLap[] => {
+      const laps = rawActivityLaps[activityId] || []
       let workLapIndex = 0
-      const lapsWithOverrides = laps.map((lap) => {
+      return laps.map((lap) => {
         if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
           const override = lapOverrides[workLapIndex]
           workLapIndex++
@@ -371,6 +379,21 @@ export function WorkoutsDashboard() {
         }
         return lap
       })
+    },
+    [rawActivityLaps, lapOverrides],
+  )
+
+  const handleSaveActivity = async (activity: StravaActivity) => {
+    if (!selectedCategory.trim()) return
+
+    setIsSaving(true)
+    try {
+      const stream = activityStreams[activity.id]
+      // Use captured laps from "Next" step so overrides are never lost (e.g. Bislett indoor run)
+      const lapsWithOverrides =
+        lapsToSave != null && savingActivity === activity.id
+          ? lapsToSave
+          : buildLapsWithOverrides(activity.id)
 
       const response = await fetch("/api/saved-activities", {
         method: "POST",
@@ -398,6 +421,7 @@ export function WorkoutsDashboard() {
       }
 
       await fetchSavedActivities()
+      setLapsToSave(null)
       cancelSaving()
       setView("home")
     } catch (err) {
@@ -626,11 +650,21 @@ export function WorkoutsDashboard() {
             </div>
 
             <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <StravaLogo className="h-5 w-5" />
                 <span className="text-sm font-medium">
                   {isTestMode ? "Test mode" : `${activities.length} recent workouts`}
                 </span>
+                {USE_LOCAL_STRAVA_MOCK && (
+                  <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    Local mock (file data)
+                  </span>
+                )}
+                {isLocalDev && (
+                  <span className="rounded bg-sky-500/20 px-2 py-0.5 text-xs font-medium text-sky-700 dark:text-sky-400">
+                    Local dev (no login)
+                  </span>
+                )}
               </div>
               <div className="flex gap-2">
                 {!isTestMode && (
@@ -795,7 +829,13 @@ export function WorkoutsDashboard() {
                                       </div>
                                       
                                       <div className="flex gap-2">
-                                        <Button onClick={() => setSaveStep("category")} className="gap-2">
+                                        <Button
+                                          onClick={() => {
+                                            setLapsToSave(buildLapsWithOverrides(activity.id))
+                                            setSaveStep("category")
+                                          }}
+                                          className="gap-2"
+                                        >
                                           Next
                                         </Button>
                                         <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
@@ -933,7 +973,14 @@ export function WorkoutsDashboard() {
                                           )}
                                           Save
                                         </Button>
-                                        <Button variant="outline" onClick={() => setSaveStep("edit-pace")} className="bg-transparent">
+                                        <Button
+                                          variant="outline"
+                                          onClick={() => {
+                                            setLapsToSave(null)
+                                            setSaveStep("edit-pace")
+                                          }}
+                                          className="bg-transparent"
+                                        >
                                           Back
                                         </Button>
                                         <Button variant="outline" onClick={cancelSaving} className="bg-transparent">

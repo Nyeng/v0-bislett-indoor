@@ -1,9 +1,21 @@
 import { NextResponse } from "next/server"
 import { cookies } from "next/headers"
 import { getTokenById, isTokenExpired } from "@/lib/strava-token-service"
+import { getLocalDevAthleteId } from "@/lib/local-dev-auth"
 
 export async function GET() {
   try {
+    // Local dev: bypass login and report connected with hardcoded athlete ID
+    const localDevAthleteId = getLocalDevAthleteId()
+    if (localDevAthleteId != null) {
+      return NextResponse.json({
+        connected: true,
+        athlete_id: localDevAthleteId,
+        expires_soon: false,
+        local_dev: true,
+      })
+    }
+
     const cookieStore = await cookies()
     const sessionId = cookieStore.get("strava_session")?.value
 
