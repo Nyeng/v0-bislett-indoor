@@ -64,6 +64,29 @@ export type AnalyzedLap = {
   confidence?: "high" | "medium" | "low"
   avgHeartRate?: number
   maxHeartRate?: number
+  /** User override: pace in seconds per km (e.g. 205 = 3:25/km) */
+  overridePacePerKm?: number
+}
+
+/**
+ * Apply pace overrides to analyzed laps by work-lap index.
+ * Used when saving so overrides are persisted; testable in isolation.
+ */
+export function applyPaceOverrides(
+  laps: AnalyzedLap[],
+  overrides: Record<number, number>,
+): AnalyzedLap[] {
+  let workIdx = 0
+  return laps.map((lap) => {
+    if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
+      const override = overrides[workIdx]
+      workIdx++
+      if (override !== undefined && override > 0) {
+        return { ...lap, overridePacePerKm: override }
+      }
+    }
+    return lap
+  })
 }
 
 /**

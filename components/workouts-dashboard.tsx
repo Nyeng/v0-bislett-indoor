@@ -18,7 +18,7 @@ import {
   ArrowLeft,
   Info,
 } from "lucide-react"
-import { analyzeLaps, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
+import { analyzeLaps, applyPaceOverrides, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard } from "@/components/lap-card"
 import { REVEAL_MOCK_EVENT } from "@/components/app-header"
@@ -110,12 +110,9 @@ export function WorkoutsDashboard() {
   const [privateNote, setPrivateNote] = useState("")
   /** Laps with overrides applied, captured when user clicks "Next" so we always POST what they edited (fixes override not posted for Bislett indoor run) */
   const [lapsToSave, setLapsToSave] = useState<AnalyzedLap[] | null>(null)
-  /** Ref so async handleSaveActivity always reads latest overrides (avoids stale closure) */
+  /** Ref updated synchronously in handlePaceInputChange so Next/Save always see latest (do not overwrite with state) */
   const lapOverridesRef = useRef<Record<number, number>>({})
-  useEffect(() => {
-    lapOverridesRef.current = lapOverrides
-  }, [lapOverrides])
-  
+
   // Saved view state
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
   const [expandedSaved, setExpandedSaved] = useState<string | null>(null)
@@ -320,6 +317,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    lapOverridesRef.current = {}
     setLapsToSave(null)
     setPrivateNote("")
   }
@@ -330,6 +328,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    lapOverridesRef.current = {}
     setLapsToSave(null)
   }
 
@@ -347,6 +346,7 @@ export function WorkoutsDashboard() {
         // Validate reasonable pace (2:00 - 10:00 per km)
         if (totalSeconds >= 120 && totalSeconds <= 600) {
           setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
+          lapOverridesRef.current = { ...lapOverridesRef.current, [lapIndex]: totalSeconds }
         }
       }
     }
@@ -432,20 +432,15 @@ export function WorkoutsDashboard() {
       if (useCaptured) {
         lapsToSend = lapsToSave
       } else {
-        const overrides = lapOverridesRef.current
-        let workIdx = 0
-        lapsToSend = rawLaps.map((lap) => {
-          if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
-            const override = overrides[workIdx]
-            workIdx++
-            if (override !== undefined && override > 0) {
-              return { ...lap, overridePacePerKm: override }
-            }
-          }
-          return lap
-        })
+        lapsToSend = applyPaceOverrides(rawLaps, lapOverridesRef.current)
       }
       if (lapsToSend.length === 0 && rawLaps.length > 0) lapsToSend = rawLaps
+      const workLapsInPayload = lapsToSend.filter((l) => !l.isWarmup && !l.isPause && !l.isCooldown)
+      const hasOverridesInPayload = workLapsInPayload.some((l) => l.overridePacePerKm != null && l.overridePacePerKm > 0)
+      const refHasOverrides = Object.keys(lapOverridesRef.current).length > 0
+      if (workLapsInPayload.length > 0 && !hasOverridesInPayload && refHasOverrides) {
+        lapsToSend = applyPaceOverrides(rawLaps, lapOverridesRef.current)
+      }
 
       const response = await fetch("/api/saved-activities", {
         method: "POST",
@@ -883,8 +878,12 @@ export function WorkoutsDashboard() {
                                       <div className="flex gap-2">
                                         <Button
                                           onClick={() => {
-                                            // Capture laps from current pace inputs (exactly what's in the form)
-                                            const built = buildLapsFromPaceInputs(activity.id, paceInputs)
+                                            const rawLaps = rawActivityLaps[activity.id] || []
+                                            const overrides = lapOverridesRef.current
+                                            const built =
+                                              Object.keys(overrides).length > 0
+                                                ? applyPaceOverrides(rawLaps, overrides)
+                                                : buildLapsFromPaceInputs(activity.id, paceInputs)
                                             setLapsToSave(built.length > 0 ? built : null)
                                             setSaveStep("category")
                                           }}
