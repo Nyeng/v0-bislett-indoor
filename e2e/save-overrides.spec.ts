@@ -32,7 +32,6 @@ test("saved activity POST includes lap pace overrides", async ({ page, baseURL }
   await page.getByRole("button", { name: /Add workout/i }).first().click()
 
   await expect(page.getByText("Bislett 5k", { exact: false })).toBeVisible({ timeout: 15000 })
-
   // Expand first activity (Bislett 5k)
   await page.getByText("Bislett 5k", { exact: false }).first().click()
 
