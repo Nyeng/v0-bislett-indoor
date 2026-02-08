@@ -18,7 +18,7 @@ import {
   ArrowLeft,
   Info,
 } from "lucide-react"
-import { analyzeLaps, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
+import { analyzeLaps, applyPaceOverrides, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
 import { LapCard } from "@/components/lap-card"
 import { REVEAL_MOCK_EVENT } from "@/components/app-header"
@@ -110,12 +110,9 @@ export function WorkoutsDashboard() {
   const [privateNote, setPrivateNote] = useState("")
   /** Laps with overrides applied, captured when user clicks "Next" so we always POST what they edited (fixes override not posted for Bislett indoor run) */
   const [lapsToSave, setLapsToSave] = useState<AnalyzedLap[] | null>(null)
-  /** Ref so async handleSaveActivity always reads latest overrides (avoids stale closure) */
+  /** Ref updated only on type/clear so Next and Save always see what user entered (no state overwrite) */
   const lapOverridesRef = useRef<Record<number, number>>({})
-  useEffect(() => {
-    lapOverridesRef.current = lapOverrides
-  }, [lapOverrides])
-  
+
   // Saved view state
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
   const [expandedSaved, setExpandedSaved] = useState<string | null>(null)
@@ -381,21 +378,11 @@ export function WorkoutsDashboard() {
     return total >= 120 && total <= 600 ? total : null
   }
 
-  /** Build laps with overrides from a map (ref or state). Production-safe: use ref updated synchronously in handlePaceInputChange. */
+  /** Build laps with overrides from a map (ref or state). Uses shared applyPaceOverrides. */
   const buildLapsWithOverridesMap = useCallback(
     (activityId: number, overrides: Record<number, number>): AnalyzedLap[] => {
       const laps = rawActivityLaps[activityId] || []
-      let workIdx = 0
-      return laps.map((lap) => {
-        if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
-          const override = overrides[workIdx]
-          workIdx++
-          if (override !== undefined && override > 0) {
-            return { ...lap, overridePacePerKm: override }
-          }
-        }
-        return lap
-      })
+      return applyPaceOverrides(laps, overrides)
     },
     [rawActivityLaps],
   )
@@ -404,17 +391,16 @@ export function WorkoutsDashboard() {
   const buildLapsFromPaceInputs = useCallback(
     (activityId: number, inputs: Record<number, string>): AnalyzedLap[] => {
       const laps = rawActivityLaps[activityId] || []
+      const overrides: Record<number, number> = {}
       let workIdx = 0
-      return laps.map((lap) => {
+      for (const lap of laps) {
         if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
           const override = parsePaceInput(inputs[workIdx] ?? "")
+          if (override != null) overrides[workIdx] = override
           workIdx++
-          if (override != null) {
-            return { ...lap, overridePacePerKm: override }
-          }
         }
-        return lap
-      })
+      }
+      return applyPaceOverrides(laps, overrides)
     },
     [rawActivityLaps],
   )
@@ -423,17 +409,7 @@ export function WorkoutsDashboard() {
   const buildLapsWithOverrides = useCallback(
     (activityId: number): AnalyzedLap[] => {
       const laps = rawActivityLaps[activityId] || []
-      let workLapIndex = 0
-      return laps.map((lap) => {
-        if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
-          const override = lapOverrides[workLapIndex]
-          workLapIndex++
-          if (override !== undefined) {
-            return { ...lap, overridePacePerKm: override }
-          }
-        }
-        return lap
-      })
+      return applyPaceOverrides(laps, lapOverrides)
     },
     [rawActivityLaps, lapOverrides],
   )
@@ -452,18 +428,7 @@ export function WorkoutsDashboard() {
       if (useCaptured) {
         lapsToSend = lapsToSave
       } else {
-        const overrides = lapOverridesRef.current
-        let workIdx = 0
-        lapsToSend = rawLaps.map((lap) => {
-          if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
-            const override = overrides[workIdx]
-            workIdx++
-            if (override !== undefined && override > 0) {
-              return { ...lap, overridePacePerKm: override }
-            }
-          }
-          return lap
-        })
+        lapsToSend = applyPaceOverrides(rawLaps, lapOverridesRef.current)
       }
       if (lapsToSend.length === 0 && rawLaps.length > 0) lapsToSend = rawLaps
 
@@ -903,8 +868,12 @@ export function WorkoutsDashboard() {
                                       <div className="flex gap-2">
                                         <Button
                                           onClick={() => {
-                                            // Use ref (updated synchronously on type) so production batching can't lose overrides
-                                            const built = buildLapsWithOverridesMap(activity.id, lapOverridesRef.current)
+                                            // Ref is updated on every keystroke; fallback to paceInputs if ref empty (e.g. remount)
+                                            const overrides = lapOverridesRef.current
+                                            const hasRefOverrides = Object.keys(overrides).length > 0
+                                            const built = hasRefOverrides
+                                              ? buildLapsWithOverridesMap(activity.id, overrides)
+                                              : buildLapsFromPaceInputs(activity.id, paceInputs)
                                             setLapsToSave(built.length > 0 ? built : null)
                                             setSaveStep("category")
                                           }}
