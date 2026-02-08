@@ -333,17 +333,14 @@ export function WorkoutsDashboard() {
   }
 
   const handlePaceInputChange = (lapIndex: number, value: string) => {
-    // Allow typing freely, just update the input state
     setPaceInputs((prev) => ({ ...prev, [lapIndex]: value }))
-    
-    // Try to parse and validate
+
     const parts = value.split(":")
     if (parts.length === 2) {
       const mins = Number.parseInt(parts[0], 10)
       const secs = Number.parseInt(parts[1], 10)
       if (!Number.isNaN(mins) && !Number.isNaN(secs) && secs >= 0 && secs < 60) {
         const totalSeconds = mins * 60 + secs
-        // Validate reasonable pace (2:00 - 10:00 per km)
         if (totalSeconds >= 120 && totalSeconds <= 600) {
           setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
           lapOverridesRef.current = { ...lapOverridesRef.current, [lapIndex]: totalSeconds }
@@ -380,21 +377,29 @@ export function WorkoutsDashboard() {
     return total >= 120 && total <= 600 ? total : null
   }
 
-  /** Build laps with overrides from pace input strings (what's actually in the form) */
+  /** Build laps with overrides from a map (ref or state). Uses shared applyPaceOverrides. */
+  const buildLapsWithOverridesMap = useCallback(
+    (activityId: number, overrides: Record<number, number>): AnalyzedLap[] => {
+      const laps = rawActivityLaps[activityId] || []
+      return applyPaceOverrides(laps, overrides)
+    },
+    [rawActivityLaps],
+  )
+
+  /** Build laps from pace input strings (fallback when ref not used) */
   const buildLapsFromPaceInputs = useCallback(
     (activityId: number, inputs: Record<number, string>): AnalyzedLap[] => {
       const laps = rawActivityLaps[activityId] || []
+      const overrides: Record<number, number> = {}
       let workIdx = 0
-      return laps.map((lap) => {
+      for (const lap of laps) {
         if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
           const override = parsePaceInput(inputs[workIdx] ?? "")
+          if (override != null) overrides[workIdx] = override
           workIdx++
-          if (override != null) {
-            return { ...lap, overridePacePerKm: override }
-          }
         }
-        return lap
-      })
+      }
+      return applyPaceOverrides(laps, overrides)
     },
     [rawActivityLaps],
   )
@@ -403,17 +408,7 @@ export function WorkoutsDashboard() {
   const buildLapsWithOverrides = useCallback(
     (activityId: number): AnalyzedLap[] => {
       const laps = rawActivityLaps[activityId] || []
-      let workLapIndex = 0
-      return laps.map((lap) => {
-        if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
-          const override = lapOverrides[workLapIndex]
-          workLapIndex++
-          if (override !== undefined) {
-            return { ...lap, overridePacePerKm: override }
-          }
-        }
-        return lap
-      })
+      return applyPaceOverrides(laps, lapOverrides)
     },
     [rawActivityLaps, lapOverrides],
   )
