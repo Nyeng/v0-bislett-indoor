@@ -320,6 +320,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    lapOverridesRef.current = {}
     setLapsToSave(null)
     setPrivateNote("")
   }
@@ -330,23 +331,23 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    lapOverridesRef.current = {}
     setLapsToSave(null)
   }
 
   const handlePaceInputChange = (lapIndex: number, value: string) => {
-    // Allow typing freely, just update the input state
     setPaceInputs((prev) => ({ ...prev, [lapIndex]: value }))
-    
-    // Try to parse and validate
+
     const parts = value.split(":")
     if (parts.length === 2) {
       const mins = Number.parseInt(parts[0], 10)
       const secs = Number.parseInt(parts[1], 10)
       if (!Number.isNaN(mins) && !Number.isNaN(secs) && secs >= 0 && secs < 60) {
         const totalSeconds = mins * 60 + secs
-        // Validate reasonable pace (2:00 - 10:00 per km)
         if (totalSeconds >= 120 && totalSeconds <= 600) {
           setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
+          // Sync ref immediately so "Next" / Save in production always see latest (avoids batching)
+          lapOverridesRef.current = { ...lapOverridesRef.current, [lapIndex]: totalSeconds }
         }
       }
     }
@@ -380,7 +381,26 @@ export function WorkoutsDashboard() {
     return total >= 120 && total <= 600 ? total : null
   }
 
-  /** Build laps with overrides from pace input strings (what's actually in the form) */
+  /** Build laps with overrides from a map (ref or state). Production-safe: use ref updated synchronously in handlePaceInputChange. */
+  const buildLapsWithOverridesMap = useCallback(
+    (activityId: number, overrides: Record<number, number>): AnalyzedLap[] => {
+      const laps = rawActivityLaps[activityId] || []
+      let workIdx = 0
+      return laps.map((lap) => {
+        if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
+          const override = overrides[workIdx]
+          workIdx++
+          if (override !== undefined && override > 0) {
+            return { ...lap, overridePacePerKm: override }
+          }
+        }
+        return lap
+      })
+    },
+    [rawActivityLaps],
+  )
+
+  /** Build laps from pace input strings (fallback when ref not used) */
   const buildLapsFromPaceInputs = useCallback(
     (activityId: number, inputs: Record<number, string>): AnalyzedLap[] => {
       const laps = rawActivityLaps[activityId] || []
@@ -883,8 +903,8 @@ export function WorkoutsDashboard() {
                                       <div className="flex gap-2">
                                         <Button
                                           onClick={() => {
-                                            // Capture laps from current pace inputs (exactly what's in the form)
-                                            const built = buildLapsFromPaceInputs(activity.id, paceInputs)
+                                            // Use ref (updated synchronously on type) so production batching can't lose overrides
+                                            const built = buildLapsWithOverridesMap(activity.id, lapOverridesRef.current)
                                             setLapsToSave(built.length > 0 ? built : null)
                                             setSaveStep("category")
                                           }}
