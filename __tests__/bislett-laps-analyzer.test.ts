@@ -26,15 +26,17 @@ describe("analyzeLaps", () => {
     expect(result[0].isCooldown).toBe(false)
   })
 
-  it("identifies warmup lap at the beginning", () => {
+  it("identifies warmup lap at the beginning (requires at least 3 laps)", () => {
     const laps = [
       createLap({ id: 1, moving_time: 600, distance: 1500 }), // Slow warmup
       createLap({ id: 2, moving_time: 180, distance: 1000 }), // Fast interval
+      createLap({ id: 3, moving_time: 200, distance: 1100 }), // Another work lap
     ]
     const result = analyzeLaps(laps)
     
     expect(result[0].isWarmup).toBe(true)
     expect(result[1].isWarmup).toBe(false)
+    expect(result[2].isWarmup).toBe(false)
   })
 
   it("identifies pause laps (short duration, low distance)", () => {
