@@ -191,6 +191,11 @@ export function WorkoutsDashboard() {
     }
   }, [])
 
+  const onConnected = useCallback(() => {
+    fetchActivities()
+    fetchSavedActivities()
+  }, [fetchActivities, fetchSavedActivities])
+
   const {
     isConnected,
     isLoading: isAuthLoading,
@@ -199,7 +204,7 @@ export function WorkoutsDashboard() {
     isLocalDev,
     connect,
     disconnect: authDisconnect,
-  } = useStravaAuth(fetchActivities)
+  } = useStravaAuth(onConnected)
 
   const disconnect = useCallback(() => {
     authDisconnect()
@@ -317,6 +322,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setPaceInputs({})
     lapOverridesRef.current = {}
     setLapsToSave(null)
     setPrivateNote("")
@@ -328,6 +334,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setPaceInputs({})
     lapOverridesRef.current = {}
     setLapsToSave(null)
   }
