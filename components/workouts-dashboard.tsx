@@ -110,7 +110,7 @@ export function WorkoutsDashboard() {
   const [privateNote, setPrivateNote] = useState("")
   /** Laps with overrides applied, captured when user clicks "Next" so we always POST what they edited (fixes override not posted for Bislett indoor run) */
   const [lapsToSave, setLapsToSave] = useState<AnalyzedLap[] | null>(null)
-  /** Ref updated only on type/clear so Next and Save always see what user entered (no state overwrite) */
+  /** Ref updated synchronously in handlePaceInputChange so Next/Save always see latest (do not overwrite with state) */
   const lapOverridesRef = useRef<Record<number, number>>({})
 
   // Saved view state
@@ -343,7 +343,6 @@ export function WorkoutsDashboard() {
         const totalSeconds = mins * 60 + secs
         if (totalSeconds >= 120 && totalSeconds <= 600) {
           setLapOverrides((prev) => ({ ...prev, [lapIndex]: totalSeconds }))
-          // Sync ref immediately so "Next" / Save in production always see latest (avoids batching)
           lapOverridesRef.current = { ...lapOverridesRef.current, [lapIndex]: totalSeconds }
         }
       }
@@ -431,6 +430,12 @@ export function WorkoutsDashboard() {
         lapsToSend = applyPaceOverrides(rawLaps, lapOverridesRef.current)
       }
       if (lapsToSend.length === 0 && rawLaps.length > 0) lapsToSend = rawLaps
+      const workLapsInPayload = lapsToSend.filter((l) => !l.isWarmup && !l.isPause && !l.isCooldown)
+      const hasOverridesInPayload = workLapsInPayload.some((l) => l.overridePacePerKm != null && l.overridePacePerKm > 0)
+      const refHasOverrides = Object.keys(lapOverridesRef.current).length > 0
+      if (workLapsInPayload.length > 0 && !hasOverridesInPayload && refHasOverrides) {
+        lapsToSend = applyPaceOverrides(rawLaps, lapOverridesRef.current)
+      }
 
       const response = await fetch("/api/saved-activities", {
         method: "POST",
@@ -868,12 +873,12 @@ export function WorkoutsDashboard() {
                                       <div className="flex gap-2">
                                         <Button
                                           onClick={() => {
-                                            // Ref is updated on every keystroke; fallback to paceInputs if ref empty (e.g. remount)
+                                            const rawLaps = rawActivityLaps[activity.id] || []
                                             const overrides = lapOverridesRef.current
-                                            const hasRefOverrides = Object.keys(overrides).length > 0
-                                            const built = hasRefOverrides
-                                              ? buildLapsWithOverridesMap(activity.id, overrides)
-                                              : buildLapsFromPaceInputs(activity.id, paceInputs)
+                                            const built =
+                                              Object.keys(overrides).length > 0
+                                                ? applyPaceOverrides(rawLaps, overrides)
+                                                : buildLapsFromPaceInputs(activity.id, paceInputs)
                                             setLapsToSave(built.length > 0 ? built : null)
                                             setSaveStep("category")
                                           }}
