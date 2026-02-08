@@ -1,26 +1,18 @@
 import { NextResponse } from "next/server"
-import { cookies } from "next/headers"
-import { getTokenById } from "@/lib/strava-token-service"
+import { getAthleteIdFromRequest } from "@/lib/local-dev-auth"
 import { getSavedActivities, saveActivity, getCategories, getLabels } from "@/lib/saved-activities-service"
 
 export async function GET() {
   try {
-    const cookieStore = await cookies()
-    const sessionId = cookieStore.get("strava_session")?.value
-
-    if (!sessionId) {
+    const athleteId = await getAthleteIdFromRequest()
+    if (athleteId == null) {
       return NextResponse.json({ error: "Not logged in" }, { status: 401 })
     }
 
-    const token = await getTokenById(sessionId)
-    if (!token) {
-      return NextResponse.json({ error: "Invalid session" }, { status: 401 })
-    }
-
     const [activities, categories, labels] = await Promise.all([
-      getSavedActivities(token.strava_athlete_id),
-      getCategories(token.strava_athlete_id),
-      getLabels(token.strava_athlete_id),
+      getSavedActivities(athleteId),
+      getCategories(athleteId),
+      getLabels(athleteId),
     ])
 
     return NextResponse.json({ activities, categories, labels })
@@ -32,22 +24,15 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies()
-    const sessionId = cookieStore.get("strava_session")?.value
-
-    if (!sessionId) {
+    const athleteId = await getAthleteIdFromRequest()
+    if (athleteId == null) {
       return NextResponse.json({ error: "Not logged in" }, { status: 401 })
-    }
-
-    const token = await getTokenById(sessionId)
-    if (!token) {
-      return NextResponse.json({ error: "Invalid session" }, { status: 401 })
     }
 
     const body = await request.json()
 
     const saved = await saveActivity({
-      strava_athlete_id: token.strava_athlete_id,
+      strava_athlete_id: athleteId,
       strava_activity_id: body.strava_activity_id,
       name: body.name,
       sport_type: body.sport_type,

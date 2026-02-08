@@ -94,15 +94,20 @@ export function LapCard({
   const rawPacePerKm = rawDistance > 0 ? rawTime / (rawDistance / 1000) : 0
   const rawSpeedKmh = rawTime > 0 ? (rawDistance / 1000) / (rawTime / 3600) : 0
   
-  // Check for override pace (user-corrected value)
-  const overridePace = (lap as AnalyzedLap & { overridePacePerKm?: number }).overridePacePerKm
-  const hasOverride = overridePace !== undefined && overridePace > 0
-  
-  // Use override > raw > Bislett data based on availability
-  const displayDistance = useRawData ? rawDistance : lap.bislett_distance
+  // Check for override pace (user-corrected value); support camelCase and snake_case from API/DB
+  const lapWithOverride = lap as AnalyzedLap & { overridePacePerKm?: number; override_pace_per_km?: number }
+  const overridePaceRaw = lapWithOverride.overridePacePerKm ?? lapWithOverride.override_pace_per_km
+  const overridePace =
+    overridePaceRaw !== undefined && overridePaceRaw !== null
+      ? Number(overridePaceRaw)
+      : undefined
+  const hasOverride = overridePace !== undefined && !Number.isNaN(overridePace) && overridePace > 0
+
+  // Use override > raw > Bislett data based on availability (override always wins when present)
+  const displayDistance = useRawData && !hasOverride ? rawDistance : (lap.bislett_distance || rawDistance)
   const displayPace = hasOverride ? overridePace : (useRawData ? rawPacePerKm : lap.pacePerKm)
-  const displaySpeed = hasOverride 
-    ? 60 / (overridePace / 60) // Convert pace to speed
+  const displaySpeed = hasOverride
+    ? 3600 / overridePace // pace sec/km -> speed km/h
     : (useRawData ? rawSpeedKmh : lap.speedKmh)
 
   const bgClass = lap.isWarmup

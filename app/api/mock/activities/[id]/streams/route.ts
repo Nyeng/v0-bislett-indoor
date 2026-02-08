@@ -4,8 +4,8 @@ import { join } from "path"
 import { getActivityToFolderMap } from "@/lib/mock-data-helper"
 
 /**
- * Mock endpoint for Strava activity streams
- * Returns streams from testdata/{folder}/streams.json based on activity ID
+ * MOCK: Strava activity streams from file (used when NEXT_PUBLIC_USE_LOCAL_STRAVA_MOCK=true).
+ * Returns streams from testdata/{folder}/streams.json based on activity ID.
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {

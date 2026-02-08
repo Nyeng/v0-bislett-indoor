@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useEffect } from "react"
+import { useState, useCallback, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -42,6 +42,13 @@ import {
   parseActivityId,
   clearActivitiesCache,
 } from "@/lib/strava-utils"
+import {
+  USE_LOCAL_STRAVA_MOCK,
+  activitiesUrl,
+  activityLapsUrl,
+  activityStreamsUrl,
+  activityByIdUrl,
+} from "@/lib/use-local-strava-mock"
 
 
 // Types for saved activities from DB
@@ -101,6 +108,13 @@ export function WorkoutsDashboard() {
   const [lapOverrides, setLapOverrides] = useState<Record<number, number>>({})
   const [paceInputs, setPaceInputs] = useState<Record<number, string>>({})
   const [privateNote, setPrivateNote] = useState("")
+  /** Laps with overrides applied, captured when user clicks "Next" so we always POST what they edited (fixes override not posted for Bislett indoor run) */
+  const [lapsToSave, setLapsToSave] = useState<AnalyzedLap[] | null>(null)
+  /** Ref so async handleSaveActivity always reads latest overrides (avoids stale closure) */
+  const lapOverridesRef = useRef<Record<number, number>>({})
+  useEffect(() => {
+    lapOverridesRef.current = lapOverrides
+  }, [lapOverrides])
   
   // Saved view state
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
@@ -146,7 +160,8 @@ export function WorkoutsDashboard() {
   }, [])
 
   const fetchActivities = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh) {
+    // When using local Strava mock, skip cache so testdata changes are reflected
+    if (!forceRefresh && !USE_LOCAL_STRAVA_MOCK) {
       const cached = loadActivitiesFromCache()
       if (cached) {
         setActivities(cached as StravaActivity[])
@@ -157,7 +172,7 @@ export function WorkoutsDashboard() {
     setIsLoadingActivities(true)
     setActivitiesError(null)
     try {
-      const response = await fetch("/api/strava/activities")
+      const response = await fetch(activitiesUrl())
       const data = await response.json()
 
       if (!response.ok) {
@@ -173,7 +188,7 @@ export function WorkoutsDashboard() {
       setActivities(runs)
       saveActivitiesToCache(runs)
     } catch (err) {
-      setActivitiesError(err instanceof Error ? err.message : "Noe gikk galt")
+      setActivitiesError(err instanceof Error ? err.message : "Something went wrong")
     } finally {
       setIsLoadingActivities(false)
     }
@@ -184,6 +199,7 @@ export function WorkoutsDashboard() {
     isLoading: isAuthLoading,
     error: authError,
     stravaAuthUrl,
+    isLocalDev,
     connect,
     disconnect: authDisconnect,
   } = useStravaAuth(fetchActivities)
@@ -214,8 +230,8 @@ export function WorkoutsDashboard() {
     setLoadingLaps(activityId)
     try {
       const [lapsResponse, streamsResponse] = await Promise.all([
-        fetch(`/api/strava/activities/${activityId}/laps`),
-        fetch(`/api/strava/activities/${activityId}/streams`),
+        fetch(activityLapsUrl(activityId)),
+        fetch(activityStreamsUrl(activityId)),
       ])
 
       if (!lapsResponse.ok) {
@@ -282,7 +298,7 @@ export function WorkoutsDashboard() {
     setSpecificError(null)
 
     try {
-      const response = await fetch(`/api/strava/activity/${numericId}`)
+      const response = await fetch(activityByIdUrl(numericId))
       const data = await response.json()
 
       if (!response.ok) throw new Error(data.error || "Could not fetch activity")
@@ -304,6 +320,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setLapsToSave(null)
     setPrivateNote("")
   }
 
@@ -313,6 +330,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setLapsToSave(null)
   }
 
   const handlePaceInputChange = (lapIndex: number, value: string) => {
@@ -351,17 +369,42 @@ export function WorkoutsDashboard() {
     return total >= 120 && total <= 600
   }
 
-  const handleSaveActivity = async (activity: StravaActivity) => {
-    if (!selectedCategory.trim()) return
+  /** Parse pace input "M:SS" to seconds per km, or null if invalid */
+  const parsePaceInput = (value: string): number | null => {
+    const parts = value.trim().split(":")
+    if (parts.length !== 2) return null
+    const mins = Number.parseInt(parts[0], 10)
+    const secs = Number.parseInt(parts[1], 10)
+    if (Number.isNaN(mins) || Number.isNaN(secs) || secs < 0 || secs >= 60) return null
+    const total = mins * 60 + secs
+    return total >= 120 && total <= 600 ? total : null
+  }
 
-    setIsSaving(true)
-    try {
-      const laps = rawActivityLaps[activity.id] || []
-      const stream = activityStreams[activity.id]
+  /** Build laps with overrides from pace input strings (what's actually in the form) */
+  const buildLapsFromPaceInputs = useCallback(
+    (activityId: number, inputs: Record<number, string>): AnalyzedLap[] => {
+      const laps = rawActivityLaps[activityId] || []
+      let workIdx = 0
+      return laps.map((lap) => {
+        if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
+          const override = parsePaceInput(inputs[workIdx] ?? "")
+          workIdx++
+          if (override != null) {
+            return { ...lap, overridePacePerKm: override }
+          }
+        }
+        return lap
+      })
+    },
+    [rawActivityLaps],
+  )
 
-      // Apply pace overrides to work laps
+  /** Build laps with pace overrides applied (used when saving without captured laps) */
+  const buildLapsWithOverrides = useCallback(
+    (activityId: number): AnalyzedLap[] => {
+      const laps = rawActivityLaps[activityId] || []
       let workLapIndex = 0
-      const lapsWithOverrides = laps.map((lap) => {
+      return laps.map((lap) => {
         if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
           const override = lapOverrides[workLapIndex]
           workLapIndex++
@@ -371,6 +414,38 @@ export function WorkoutsDashboard() {
         }
         return lap
       })
+    },
+    [rawActivityLaps, lapOverrides],
+  )
+
+  const handleSaveActivity = async (activity: StravaActivity) => {
+    if (!selectedCategory.trim()) return
+
+    setIsSaving(true)
+    try {
+      const stream = activityStreams[activity.id]
+      const rawLaps = rawActivityLaps[activity.id] || []
+      // Prefer laps captured when user clicked "Next" (has overrides baked in)
+      const useCaptured =
+        lapsToSave != null && savingActivity === activity.id && lapsToSave.length > 0
+      let lapsToSend: AnalyzedLap[]
+      if (useCaptured) {
+        lapsToSend = lapsToSave
+      } else {
+        const overrides = lapOverridesRef.current
+        let workIdx = 0
+        lapsToSend = rawLaps.map((lap) => {
+          if (!lap.isWarmup && !lap.isPause && !lap.isCooldown) {
+            const override = overrides[workIdx]
+            workIdx++
+            if (override !== undefined && override > 0) {
+              return { ...lap, overridePacePerKm: override }
+            }
+          }
+          return lap
+        })
+      }
+      if (lapsToSend.length === 0 && rawLaps.length > 0) lapsToSend = rawLaps
 
       const response = await fetch("/api/saved-activities", {
         method: "POST",
@@ -386,7 +461,7 @@ export function WorkoutsDashboard() {
           category: selectedCategory.trim(),
           labels: selectedLabels,
           streams: stream ? { heartrate: stream.heartrate, time: stream.time } : null,
-          laps: lapsWithOverrides,
+          laps: lapsToSend,
           description: activity.description || null,
           private_note: privateNote.trim() || activity.private_note || null,
         }),
@@ -398,6 +473,7 @@ export function WorkoutsDashboard() {
       }
 
       await fetchSavedActivities()
+      setLapsToSave(null)
       cancelSaving()
       setView("home")
     } catch (err) {
@@ -626,11 +702,21 @@ export function WorkoutsDashboard() {
             </div>
 
             <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <StravaLogo className="h-5 w-5" />
                 <span className="text-sm font-medium">
                   {isTestMode ? "Test mode" : `${activities.length} recent workouts`}
                 </span>
+                {USE_LOCAL_STRAVA_MOCK && (
+                  <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    Local mock (file data)
+                  </span>
+                )}
+                {isLocalDev && (
+                  <span className="rounded bg-sky-500/20 px-2 py-0.5 text-xs font-medium text-sky-700 dark:text-sky-400">
+                    Local dev (no login)
+                  </span>
+                )}
               </div>
               <div className="flex gap-2">
                 {!isTestMode && (
@@ -795,7 +881,15 @@ export function WorkoutsDashboard() {
                                       </div>
                                       
                                       <div className="flex gap-2">
-                                        <Button onClick={() => setSaveStep("category")} className="gap-2">
+                                        <Button
+                                          onClick={() => {
+                                            // Capture laps from current pace inputs (exactly what's in the form)
+                                            const built = buildLapsFromPaceInputs(activity.id, paceInputs)
+                                            setLapsToSave(built.length > 0 ? built : null)
+                                            setSaveStep("category")
+                                          }}
+                                          className="gap-2"
+                                        >
                                           Next
                                         </Button>
                                         <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
@@ -933,7 +1027,14 @@ export function WorkoutsDashboard() {
                                           )}
                                           Save
                                         </Button>
-                                        <Button variant="outline" onClick={() => setSaveStep("edit-pace")} className="bg-transparent">
+                                        <Button
+                                          variant="outline"
+                                          onClick={() => {
+                                            setLapsToSave(null)
+                                            setSaveStep("edit-pace")
+                                          }}
+                                          className="bg-transparent"
+                                        >
                                           Back
                                         </Button>
                                         <Button variant="outline" onClick={cancelSaving} className="bg-transparent">
@@ -982,6 +1083,20 @@ function StravaLogo({ className }: { className?: string }) {
   )
 }
 
+/** Normalize laps from API/DB: may come back as array, string (JSON), or null. */
+function normalizeSavedLaps(laps: unknown): AnalyzedLap[] {
+  if (Array.isArray(laps)) return laps as AnalyzedLap[]
+  if (typeof laps === "string") {
+    try {
+      const parsed = JSON.parse(laps) as unknown
+      return Array.isArray(parsed) ? (parsed as AnalyzedLap[]) : []
+    } catch {
+      return []
+    }
+  }
+  return []
+}
+
 function SavedActivityCard({
   saved,
   isExpanded,
@@ -996,8 +1111,7 @@ function SavedActivityCard({
   onDelete: () => void
 }) {
   const { minHR, maxHR } = saved.streams ? getHRRange(saved.streams.heartrate || []) : { minHR: 0, maxHR: 0 }
-  // Ensure laps is always an array - handle null, undefined, or non-array values
-  const laps: AnalyzedLap[] = Array.isArray(saved.laps) ? saved.laps : []
+  const laps: AnalyzedLap[] = normalizeSavedLaps(saved.laps)
 
   return (
     <div className={`rounded-xl border transition-all ${isExpanded ? "border-primary/50 bg-primary/5" : "border-border bg-card"}`}>
@@ -1052,6 +1166,7 @@ function SavedActivityCard({
           
           {laps && laps.length > 0 ? (
             <div className="space-y-2">
+              <h4 className="text-sm font-medium text-muted-foreground">Intervals</h4>
               {(() => {
                 let workLapCounter = 0
                 return laps.map((lap: AnalyzedLap, index: number) => {
@@ -1079,24 +1194,29 @@ function SavedActivityCard({
               })()}
             </div>
           ) : (
-            // Simple view for activities without detailed laps (e.g. long runs)
-            <div className="rounded-lg bg-muted/50 p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">{saved.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {saved.distance_total ? `${formatDistance(saved.distance_total)} km` : ""} 
-                    {saved.moving_time ? ` · ${formatTime(saved.moving_time)}` : ""}
-                  </p>
-                </div>
-                {saved.distance_total && saved.moving_time && (
-                  <div className="text-right">
-                    <div className="font-mono text-sm font-semibold">
-                      {formatPace(saved.moving_time / (saved.distance_total / 1000))}{" /km"}
-                    </div>
+            // Simple view when no lap-by-lap data was stored (e.g. saved before lap fix, or long run)
+            <div className="space-y-3">
+              <div className="rounded-lg bg-muted/50 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">{saved.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {saved.distance_total ? `${formatDistance(saved.distance_total)} km` : ""}
+                      {saved.moving_time ? ` · ${formatTime(saved.moving_time)}` : ""}
+                    </p>
                   </div>
-                )}
+                  {saved.distance_total && saved.moving_time && (
+                    <div className="text-right">
+                      <div className="font-mono text-sm font-semibold">
+                        {formatPace(saved.moving_time / (saved.distance_total / 1000))}{" /km"}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
+              <p className="text-xs text-muted-foreground">
+                No lap-by-lap data for this workout. Re-save it from the Strava list (Add workout → choose activity → Save) to store intervals and overridden paces.
+              </p>
             </div>
           )}
 
