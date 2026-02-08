@@ -78,6 +78,19 @@ describe("compare-workouts", () => {
       result.series.forEach((s) => expect(s.data.length).toBe(len))
     })
 
+    it("uses GPS-based pace when override missing but lap has distance/moving_time (time-based intervals)", () => {
+      const lapsNoOverride: AnalyzedLap[] = [
+        { isWarmup: true, isPause: false, isCooldown: false, pacePerKm: 278, original: { distance: 1000, moving_time: 400 } as AnalyzedLap["original"] } as AnalyzedLap,
+        { isWarmup: false, isPause: false, isCooldown: false, pacePerKm: 329, original: { distance: 878, moving_time: 180 } as AnalyzedLap["original"] } as AnalyzedLap,
+        { isWarmup: false, isPause: false, isCooldown: false, pacePerKm: 329, original: { distance: 878, moving_time: 180 } as AnalyzedLap["original"] } as AnalyzedLap,
+      ]
+      const activity: SavedActivityForCompare = { id: "gps-test", name: "6x3", start_date: "2026-01-01T00:00:00Z", laps: lapsNoOverride }
+      const result = buildComparisonSeries([activity], "pace")
+      expect(result.series).toHaveLength(1)
+      expect(result.series[0]!.data[0]).toBe(180 / (878 / 1000)) // ~205 sec/km from GPS
+      expect(result.series[0]!.data[1]).toBe(180 / (878 / 1000))
+    })
+
     it("returns empty series for unknown metricId", () => {
       const { activities } = loadSavedActivitiesFromTestData("saved-activities-6x3min.json")
       const forCompare: SavedActivityForCompare[] = activities.map((a: Record<string, unknown>) => ({

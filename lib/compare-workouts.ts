@@ -20,9 +20,24 @@ export type ComparisonMetric = {
   getValue: (lap: AnalyzedLap) => number | null
 }
 
-/** Pace per km in seconds; use override if set. */
+/** Sane running pace range (sec/km): 2:00/km – 10:00/km */
+const MIN_PACE_SEC_KM = 120
+const MAX_PACE_SEC_KM = 600
+
+/** Pace per km in seconds. Uses override; else GPS-based pace when lap has valid distance (fixes time-based intervals where Bislett round estimate is wrong); else analyzer pace. */
 function getPaceValue(lap: AnalyzedLap): number | null {
-  const v = lap.overridePacePerKm ?? lap.pacePerKm
+  if (lap.overridePacePerKm != null && lap.overridePacePerKm > 0) {
+    return lap.overridePacePerKm
+  }
+  const dist = lap.original?.distance ?? 0
+  const time = lap.original?.moving_time ?? 0
+  if (dist > 0 && time > 0) {
+    const gpsPace = time / (dist / 1000)
+    if (gpsPace >= MIN_PACE_SEC_KM && gpsPace <= MAX_PACE_SEC_KM) {
+      return gpsPace
+    }
+  }
+  const v = lap.pacePerKm
   return v != null && v > 0 ? v : null
 }
 

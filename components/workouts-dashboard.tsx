@@ -80,6 +80,8 @@ export function WorkoutsDashboard() {
   const [view, setView] = useState<"home" | "add-workout" | "compare">("home")
   const [compareCategory, setCompareCategory] = useState<string | null>(null)
   const [selectedMetricId, setSelectedMetricId] = useState<string>("pace")
+  /** Activity IDs to show in compare chart; empty = show all when entering compare */
+  const [selectedCompareActivityIds, setSelectedCompareActivityIds] = useState<string[]>([])
   
   // Saved activities from DB
   const [savedActivities, setSavedActivities] = useState<SavedActivityDB[]>([])
@@ -590,6 +592,7 @@ export function WorkoutsDashboard() {
                             className="w-full gap-2"
                             onClick={() => {
                               setCompareCategory(category)
+                              setSelectedCompareActivityIds(categoryActivities.map((a) => a.id))
                               setView("compare")
                             }}
                           >
@@ -660,26 +663,67 @@ export function WorkoutsDashboard() {
     )
 
     return (
-      <div className="min-h-screen bg-background p-4 md:p-8">
-        <div className="mx-auto max-w-2xl lg:max-w-4xl">
+      <div className="min-h-screen bg-background p-4 md:p-8 overflow-x-hidden">
+        <div className="mx-auto max-w-2xl lg:max-w-4xl min-w-0">
           <button
             onClick={() => {
               setView("home")
               setCompareCategory(null)
+              setSelectedCompareActivityIds([])
             }}
-            className="mb-4 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+            className="mb-4 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground touch-manipulation min-h-[44px] min-w-[44px]"
           >
             <ArrowLeft className="h-4 w-4" />
             Back
           </button>
           <h1 className="text-xl font-semibold text-foreground mb-2">Compare: {compareCategory}</h1>
+          {series.length > 0 && (
+            <div className="mb-4 space-y-2" role="group" aria-label="Workouts to compare">
+              <span className="text-sm font-medium text-foreground block">Workouts to compare</span>
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {series.map((s, i) => {
+                  const isSelected =
+                    selectedCompareActivityIds.length === 0 || selectedCompareActivityIds.includes(s.activityId)
+                  const label = `${s.name} (${formatDate(categoryActivities.find((a) => a.id === s.activityId)?.start_date ?? "")})`
+                  return (
+                    <label
+                      key={s.activityId}
+                      className="flex items-center gap-2 cursor-pointer select-none min-h-[44px] rounded-md px-2 py-1.5 hover:bg-muted/50 touch-manipulation"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => {
+                          if (selectedCompareActivityIds.length === 0) {
+                            setSelectedCompareActivityIds(series.map((x) => x.activityId).filter((id) => id !== s.activityId))
+                          } else if (isSelected) {
+                            setSelectedCompareActivityIds(selectedCompareActivityIds.filter((id) => id !== s.activityId))
+                          } else {
+                            setSelectedCompareActivityIds([...selectedCompareActivityIds, s.activityId])
+                          }
+                        }}
+                        className="h-4 w-4 rounded border-input shrink-0"
+                        aria-label={`Toggle ${s.name}`}
+                      />
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: ["#3b82f6", "#f97316", "#22c55e", "#a855f7"][i % 4] }}
+                        aria-hidden
+                      />
+                      <span className="text-sm text-foreground truncate max-w-[200px] sm:max-w-none">{label}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           {COMPARISON_METRICS.length > 1 && (
             <div className="mb-4">
               <label className="text-sm text-muted-foreground mr-2">Metric:</label>
               <select
                 value={selectedMetricId}
                 onChange={(e) => setSelectedMetricId(e.target.value)}
-                className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+                className="rounded-md border border-input bg-background px-3 py-2 text-sm min-h-[44px] touch-manipulation"
               >
                 {COMPARISON_METRICS.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -690,41 +734,81 @@ export function WorkoutsDashboard() {
             </div>
           )}
           {series.length > 0 && lapLabels.length > 0 ? (
-            <ChartContainer config={chartConfig} className="h-[320px] w-full">
-              <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="lap" />
-                <YAxis
-                  tickFormatter={(v) =>
-                    selectedMetricId === "pace" ? (typeof v === "number" ? formatPace(v) : String(v)) : String(v)
-                  }
-                />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      formatter={(v) =>
-                        selectedMetricId === "pace"
-                          ? (typeof v === "number" ? `${formatPace(v)}/km` : String(v))
-                          : (typeof v === "number" ? `${v} ${metric?.unit ?? ""}` : String(v))
+            (() => {
+              const visibleIds =
+                selectedCompareActivityIds.length === 0
+                  ? series.map((s) => s.activityId)
+                  : selectedCompareActivityIds
+              const visibleSeries = series.filter((s) => visibleIds.includes(s.activityId))
+              const visibleChartData = lapLabels.map((lap, i) => ({
+                lap,
+                ...Object.fromEntries(visibleSeries.map((s) => [s.activityId, s.data[i] ?? null])),
+              }))
+              const visibleChartConfig = visibleSeries.reduce(
+                (acc, s, i) => ({
+                  ...acc,
+                  [s.activityId]: {
+                    label: `${s.name} (${formatDate(categoryActivities.find((a) => a.id === s.activityId)?.start_date ?? "")})`,
+                    color: ["#3b82f6", "#f97316", "#22c55e", "#a855f7"][i % 4],
+                  },
+                }),
+                {} as Record<string, { label: string; color: string }>,
+              )
+              const allNumericValues = visibleSeries.flatMap((s) => s.data).filter((v): v is number => typeof v === "number" && v > 0)
+              const dataMin = allNumericValues.length > 0 ? Math.min(...allNumericValues) : 0
+              const dataMax = allNumericValues.length > 0 ? Math.max(...allNumericValues) : 0
+              const yDomainPace =
+                allNumericValues.length > 0
+                  ? [
+                      Math.max(0, Math.floor(dataMin - 15)),
+                      Math.ceil(dataMax + 15),
+                    ] as [number, number]
+                  : undefined
+              const yDomainHeartrate =
+                allNumericValues.length > 0
+                  ? ([100, Math.max(120, Math.ceil(dataMax + 5))] as [number, number])
+                  : [100, 200] as [number, number]
+              const yDomain = selectedMetricId === "pace" ? yDomainPace : selectedMetricId === "heartrate" ? yDomainHeartrate : undefined
+              return (
+                <ChartContainer config={visibleChartConfig} className="h-[280px] sm:h-[320px] w-full min-w-0">
+                  <LineChart data={visibleChartData} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="lap" tick={{ fontSize: 12 }} />
+                    <YAxis
+                      domain={yDomain}
+                      tick={{ fontSize: 12 }}
+                      tickFormatter={(v) =>
+                        selectedMetricId === "pace" ? (typeof v === "number" ? formatPace(v) : String(v)) : String(v)
                       }
                     />
-                  }
-                />
-                <ChartLegend content={<ChartLegendContent />} />
-                {series.map((s) => (
-                  <Line
-                    key={s.activityId}
-                    type="monotone"
-                    dataKey={s.activityId}
-                    name={s.activityId}
-                    stroke={`var(--color-${s.activityId})`}
-                    strokeWidth={2}
-                    dot={{ r: 3 }}
-                    connectNulls
-                  />
-                ))}
-              </LineChart>
-            </ChartContainer>
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          formatter={(v) =>
+                            selectedMetricId === "pace"
+                              ? (typeof v === "number" ? `${formatPace(v)}/km` : String(v))
+                              : (typeof v === "number" ? `${v} ${metric?.unit ?? ""}` : String(v))
+                          }
+                        />
+                      }
+                    />
+                    <ChartLegend content={<ChartLegendContent />} />
+                    {visibleSeries.map((s) => (
+                      <Line
+                        key={s.activityId}
+                        type="monotone"
+                        dataKey={s.activityId}
+                        name={s.activityId}
+                        stroke={`var(--color-${s.activityId})`}
+                        strokeWidth={2}
+                        dot={{ r: 3 }}
+                        connectNulls
+                      />
+                    ))}
+                  </LineChart>
+                </ChartContainer>
+              )
+            })()
           ) : (
             <p className="text-sm text-muted-foreground">No work laps to compare.</p>
           )}
