@@ -17,6 +17,7 @@ import {
   Trash2,
   ArrowLeft,
   Info,
+  BarChart3,
 } from "lucide-react"
 import { analyzeLaps, applyPaceOverrides, type StravaLap, type AnalyzedLap, CONFIG } from "@/lib/bislett-laps-analyzer"
 import { MOCK_STRAVA_LAPS, MOCK_STRAVA_ACTIVITY, MOCK_HEARTRATE_STREAM } from "@/lib/mock-strava-data"
@@ -49,6 +50,9 @@ import {
   activityStreamsUrl,
   activityByIdUrl,
 } from "@/lib/use-local-strava-mock"
+import { buildComparisonSeries, COMPARISON_METRICS } from "@/lib/compare-workouts"
+import { ChartContainer, ChartTooltip, ChartLegend, ChartLegendContent, ChartTooltipContent } from "@/components/ui/chart"
+import { LineChart, Line, XAxis, YAxis, CartesianGrid } from "recharts"
 
 
 // Types for saved activities from DB
@@ -73,7 +77,9 @@ type SavedActivityDB = {
 
 export function WorkoutsDashboard() {
   // View state
-  const [view, setView] = useState<"home" | "add-workout">("home")
+  const [view, setView] = useState<"home" | "add-workout" | "compare">("home")
+  const [compareCategory, setCompareCategory] = useState<string | null>(null)
+  const [selectedMetricId, setSelectedMetricId] = useState<string>("pace")
   
   // Saved activities from DB
   const [savedActivities, setSavedActivities] = useState<SavedActivityDB[]>([])
@@ -577,6 +583,20 @@ export function WorkoutsDashboard() {
                     
                     {expandedCategory === category && (
                       <div className="border-t border-border p-4 space-y-3">
+                        {categoryActivities.length > 1 && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full gap-2"
+                            onClick={() => {
+                              setCompareCategory(category)
+                              setView("compare")
+                            }}
+                          >
+                            <BarChart3 className="h-4 w-4" />
+                            Compare workouts
+                          </Button>
+                        )}
                         {categoryActivities.map((saved) => (
                           <SavedActivityCard
                             key={saved.id}
@@ -607,6 +627,106 @@ export function WorkoutsDashboard() {
                 Add workout
               </Button>
             </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  // Compare view
+  if (view === "compare" && compareCategory) {
+    const categoryActivities = activitiesByCategory[compareCategory] ?? []
+    const activitiesForCompare = categoryActivities.map((a) => ({
+      id: a.id,
+      name: a.name,
+      start_date: a.start_date,
+      laps: normalizeSavedLaps(a.laps),
+    }))
+    const { series, lapLabels } = buildComparisonSeries(activitiesForCompare, selectedMetricId)
+    const metric = COMPARISON_METRICS.find((m) => m.id === selectedMetricId)
+    const chartData = lapLabels.map((lap, i) => ({
+      lap,
+      ...Object.fromEntries(series.map((s) => [s.activityId, s.data[i] ?? null])),
+    }))
+    const chartConfig = series.reduce(
+      (acc, s, i) => ({
+        ...acc,
+        [s.activityId]: {
+          label: `${s.name} (${formatDate(categoryActivities.find((a) => a.id === s.activityId)?.start_date ?? "")})`,
+          color: ["#3b82f6", "#f97316", "#22c55e", "#a855f7"][i % 4],
+        },
+      }),
+      {} as Record<string, { label: string; color: string }>,
+    )
+
+    return (
+      <div className="min-h-screen bg-background p-4 md:p-8">
+        <div className="mx-auto max-w-2xl lg:max-w-4xl">
+          <button
+            onClick={() => {
+              setView("home")
+              setCompareCategory(null)
+            }}
+            className="mb-4 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </button>
+          <h1 className="text-xl font-semibold text-foreground mb-2">Compare: {compareCategory}</h1>
+          {COMPARISON_METRICS.length > 1 && (
+            <div className="mb-4">
+              <label className="text-sm text-muted-foreground mr-2">Metric:</label>
+              <select
+                value={selectedMetricId}
+                onChange={(e) => setSelectedMetricId(e.target.value)}
+                className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+              >
+                {COMPARISON_METRICS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {series.length > 0 && lapLabels.length > 0 ? (
+            <ChartContainer config={chartConfig} className="h-[320px] w-full">
+              <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="lap" />
+                <YAxis
+                  tickFormatter={(v) =>
+                    selectedMetricId === "pace" ? (typeof v === "number" ? formatPace(v) : String(v)) : String(v)
+                  }
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      formatter={(v) =>
+                        selectedMetricId === "pace"
+                          ? (typeof v === "number" ? `${formatPace(v)}/km` : String(v))
+                          : (typeof v === "number" ? `${v} ${metric?.unit ?? ""}` : String(v))
+                      }
+                    />
+                  }
+                />
+                <ChartLegend content={<ChartLegendContent />} />
+                {series.map((s) => (
+                  <Line
+                    key={s.activityId}
+                    type="monotone"
+                    dataKey={s.activityId}
+                    name={s.activityId}
+                    stroke={`var(--color-${s.activityId})`}
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                    connectNulls
+                  />
+                ))}
+              </LineChart>
+            </ChartContainer>
+          ) : (
+            <p className="text-sm text-muted-foreground">No work laps to compare.</p>
           )}
         </div>
       </div>

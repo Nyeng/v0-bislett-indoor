@@ -1,0 +1,15 @@
+[
+  { "id": 1, "name": "Lap 1", "elapsed_time": 400, "moving_time": 400, "distance": 1000, "average_speed": 2.5, "lap_index": 1, "start_index": 0, "end_index": 399, "average_heartrate": 130, "max_heartrate": 140 },
+  { "id": 2, "name": "Lap 2", "elapsed_time": 180, "moving_time": 180, "distance": 878, "average_speed": 4.88, "lap_index": 2, "start_index": 400, "end_index": 579, "average_heartrate": 173, "max_heartrate": 178 },
+  { "id": 3, "name": "Lap 3", "elapsed_time": 30, "moving_time": 30, "distance": 15, "average_speed": 0.5, "lap_index": 3, "start_index": 580, "end_index": 609, "average_heartrate": 165, "max_heartrate": 170 },
+  { "id": 4, "name": "Lap 4", "elapsed_time": 180, "moving_time": 180, "distance": 878, "average_speed": 4.88, "lap_index": 4, "start_index": 610, "end_index": 789, "average_heartrate": 175, "max_heartrate": 180 },
+  { "id": 5, "name": "Lap 5", "elapsed_time": 30, "moving_time": 30, "distance": 15, "average_speed": 0.5, "lap_index": 5, "start_index": 790, "end_index": 819, "average_heartrate": 166, "max_heartrate": 171 },
+  { "id": 6, "name": "Lap 6", "elapsed_time": 180, "moving_time": 180, "distance": 878, "average_speed": 4.88, "lap_index": 6, "start_index": 820, "end_index": 999, "average_heartrate": 180, "max_heartrate": 182 },
+  { "id": 7, "name": "Lap 7", "elapsed_time": 30, "moving_time": 30, "distance": 15, "average_speed": 0.5, "lap_index": 7, "start_index": 1000, "end_index": 1029, "average_heartrate": 168, "max_heartrate": 173 },
+  { "id": 8, "name": "Lap 8", "elapsed_time": 180, "moving_time": 180, "distance": 878, "average_speed": 4.88, "lap_index": 8, "start_index": 1030, "end_index": 1209, "average_heartrate": 182, "max_heartrate": 184 },
+  { "id": 9, "name": "Lap 9", "elapsed_time": 30, "moving_time": 30, "distance": 15, "average_speed": 0.5, "lap_index": 9, "start_index": 1210, "end_index": 1239, "average_heartrate": 169, "max_heartrate": 174 },
+  { "id": 10, "name": "Lap 10", "elapsed_time": 180, "moving_time": 180, "distance": 878, "average_speed": 4.88, "lap_index": 10, "start_index": 1240, "end_index": 1419, "average_heartrate": 184, "max_heartrate": 186 },
+  { "id": 11, "name": "Lap 11", "elapsed_time": 30, "moving_time": 30, "distance": 15, "average_speed": 0.5, "lap_index": 11, "start_index": 1420, "end_index": 1449, "average_heartrate": 170, "max_heartrate": 175 },
+  { "id": 12, "name": "Lap 12", "elapsed_time": 180, "moving_time": 180, "distance": 878, "average_speed": 4.88, "lap_index": 12, "start_index": 1450, "end_index": 1629, "average_heartrate": 175, "max_heartrate": 178 },
+  { "id": 13, "name": "Lap 13", "elapsed_time": 200, "moving_time": 200, "distance": 480, "average_speed": 2.4, "lap_index": 13, "start_index": 1630, "end_index": 1829, "average_heartrate": 145, "max_heartrate": 160 }
+]

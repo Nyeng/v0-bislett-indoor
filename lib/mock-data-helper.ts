@@ -48,6 +48,8 @@ export function getActivityToFolderMap(): Record<number, string> {
     const explicitMappings: Record<number, string> = {
       17004727464: "6x6", // "5 x 6 min" workout
       17309278103: "bislett-5k", // Bislett 5k - 17:28 (local mock for testing with own Strava data)
+      17241977652: "6x3min-2026", // 6 x 3 min (Jan 2026) - compare-workouts testdata
+      16106031018: "6x3min-2025", // 6 x 3 min (Oct 2025) - compare-workouts testdata
     }
 
     // Try to match activities to folders

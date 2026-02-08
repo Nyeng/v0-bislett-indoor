@@ -72,6 +72,30 @@ export function loadStreamsFromTestData(relativePath: string): HeartRateStream {
 }
 
 /**
+ * Loads saved-activities API response from a JSON test data file.
+ * Normalizes strava_athlete_id to number. Returns { activities, categories, labels }.
+ */
+export function loadSavedActivitiesFromTestData(relativePath: string): {
+  activities: Array<Record<string, unknown> & { strava_athlete_id?: number | string }>
+  categories: string[]
+  labels: string[]
+} {
+  const testDataDir = join(__dirname, "testdata")
+  const filePath = join(testDataDir, relativePath)
+  const fileContent = readFileSync(filePath, "utf-8")
+  const data = JSON.parse(fileContent)
+  const activities = (data.activities || []).map((a: Record<string, unknown> & { strava_athlete_id?: number | string }) => ({
+    ...a,
+    strava_athlete_id: typeof a.strava_athlete_id === "string" ? Number(a.strava_athlete_id) : a.strava_athlete_id,
+  }))
+  return {
+    activities,
+    categories: data.categories || [],
+    labels: data.labels || [],
+  }
+}
+
+/**
  * Helper to format time in mm:ss
  */
 export function formatTime(seconds: number): string {
