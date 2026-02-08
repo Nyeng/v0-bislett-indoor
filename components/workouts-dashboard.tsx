@@ -322,6 +322,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setPaceInputs({})
     lapOverridesRef.current = {}
     setLapsToSave(null)
     setPrivateNote("")
@@ -333,6 +334,7 @@ export function WorkoutsDashboard() {
     setSelectedCategory("")
     setSelectedLabels([])
     setLapOverrides({})
+    setPaceInputs({})
     lapOverridesRef.current = {}
     setLapsToSave(null)
   }
